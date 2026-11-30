@@ -1,4 +1,4 @@
-import { Briefcase, CalendarDays, GraduationCap, LayoutDashboard, LogOut, Menu, Scissors, Sparkles, Users } from 'lucide-react'
+import { Briefcase, CalendarDays, GraduationCap, LayoutDashboard, LogOut, Menu, Medal, ShoppingBag, Scissors, Sparkles, Users } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 
@@ -6,7 +6,7 @@ import { today, useStore } from '../data/store'
 import { Brand, ScissorsMark } from './ui'
 
 export default function Layout() {
-  const { db, session, logout } = useStore()
+  const { db, session, logout, error } = useStore()
   const [open, setOpen] = useState(false)
   const todayCount = db.bookings.filter((b) => b.date === today() && b.status === 'confirmado').length
   const newApps = db.applications.filter((a) => a.status === 'nova').length
@@ -18,10 +18,12 @@ export default function Layout() {
     { to: '/profissionais', label: 'Profissionais', icon: Scissors },
     { to: '/servicos', label: 'Serviços', icon: Sparkles },
     { section: 'Associação' },
+    { to: '/loja', label: 'Loja', icon: ShoppingBag },
     { to: '/cursos', label: 'Cursos', icon: GraduationCap },
     { to: '/vagas', label: 'Vagas', icon: Briefcase, count: newApps },
     { section: 'Pessoas' },
     { to: '/usuarios', label: 'Usuários', icon: Users },
+    { to: '/pontos', label: 'Pontos e níveis', icon: Medal },
   ] as const
 
   return (
@@ -67,6 +69,11 @@ export default function Layout() {
         </div>
       </aside>
       <main className="main">
+        {error && (
+          <div className="badge b-red plain" style={{ display: 'block', padding: '10px 14px', borderRadius: 12, marginBottom: 16 }}>
+            Não foi possível salvar no banco: {error}
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

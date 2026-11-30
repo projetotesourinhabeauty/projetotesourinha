@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppointmentCard, formatMoneyShort, StatTile } from '@/components/pro';
+import { NoticeBell } from '@/components/notices';
 import { Avatar, Badge, Button, Card, IconTile, PressableScale, SectionHeader, Text } from '@/components/ui';
 import { findService } from '@/data/catalog';
 import type { IconName } from '@/data/types';
@@ -21,7 +22,7 @@ const QUICK: { icon: IconName; title: string; href: string }[] = [
   { icon: 'add-circle-outline', title: 'Novo encaixe', href: '/new-appointment' },
   { icon: 'moon-outline', title: 'Folgas e horários', href: '/hours' },
   { icon: 'cut-outline', title: 'Meus serviços', href: '/(tabs)/services' },
-  { icon: 'eye-outline', title: 'Meu perfil público', href: '/preview' },
+  { icon: 'bag-handle-outline', title: 'Loja Pro', href: '/shop' },
 ];
 
 export default function Today() {
@@ -55,11 +56,14 @@ export default function Today() {
                 <Text variant="subhead" color="rgba(255,255,255,0.85)">{greeting()},</Text>
                 <Text variant="title1" color={colors.white}>{firstName}!</Text>
               </View>
-              <PressableScale onPress={() => router.push('/(tabs)/profile')}>
-                <View style={{ borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 24 }}>
-                  <Avatar name={profile?.name ?? 'T P'} color={colors.black} size={44} />
-                </View>
-              </PressableScale>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                <NoticeBell app="pro" />
+                <PressableScale onPress={() => router.push('/(tabs)/profile')}>
+                  <View style={{ borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 24 }}>
+                    <Avatar name={profile?.name ?? 'T P'} color={colors.black} uri={profile?.avatarUrl} size={44} />
+                  </View>
+                </PressableScale>
+              </View>
             </View>
             <Text variant="subhead" color="rgba(255,255,255,0.9)" style={{ marginTop: 2 }}>{formatDayLong(today)}</Text>
 
@@ -79,7 +83,7 @@ export default function Today() {
                 <Text variant="headline">Cadastre seus serviços</Text>
                 <Text variant="footnote" color={colors.textSecondary}>Escolha o que você atende e seus preços para começar a receber clientes.</Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.brand} />
+              <Icon name="chevron-forward" size={18} color={colors.brand} />
             </PressableScale>
           )}
 
@@ -106,7 +110,7 @@ export default function Today() {
                   </View>
                   {(next.notes || next.firstVisit) && (
                     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: spacing.md, borderRadius: radius.md, backgroundColor: 'rgba(255,255,255,0.08)' }}>
-                      <Ionicons name={next.firstVisit ? 'sparkles' : 'document-text-outline'} size={16} color={colors.brand} style={{ marginTop: 1 }} />
+                      <Icon name={next.firstVisit ? 'sparkles' : 'document-text-outline'} size={16} color={colors.brand} style={{ marginTop: 1 }} />
                       <Text variant="footnote" color={colors.white} style={{ flex: 1 }}>
                         {next.firstVisit ? 'Primeira vez com você. ' : ''}{next.notes ?? ''}
                       </Text>

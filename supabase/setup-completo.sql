@@ -687,3 +687,1064 @@ insert into public.jobs (id, slug, title, company, location, job_type, salary, d
   ('6a241ef1-5d34-5ace-a751-1f02cbf0e024', 'j-esteticista', 'Esteticista', 'Spa e Bem-estar Aura', 'Vila Mariana - SP', 'Meio período', null, 'Atendimento facial e corporal em spa urbano.', array['Formação em estética', 'Experiência com protocolos faciais']::text[], array['Horário flexível', 'Desconto em tratamentos']::text[], 'sparkles-outline', true, '2026-11-03'),
   ('9670f83c-d287-5ebe-a3a4-d8819781c033', 'j-recepcionista', 'Recepcionista', 'Salão de Beleza Glow', 'Santo Amaro - SP', 'Tempo integral', 'R$ 1.800', 'Recepção, agenda de clientes e atendimento via WhatsApp.', array['Ensino médio completo', 'Boa organização']::text[], array['Vale-transporte', 'Vale-refeição']::text[], 'call-outline', true, '2026-11-01')
 on conflict (id) do nothing;
+
+
+-- ======== 0005_seguranca.sql ========
+-- Tesourinha Beauty · ajustes apontados pelo Security Advisor do Supabase
+
+-- Funções de gatilho não devem ser chamadas pela API (/rest/v1/rpc/...).
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.on_professional_approved() from public, anon, authenticated;
+revoke execute on function public.refresh_professional_rating() from public, anon, authenticated;
+
+-- search_path fixo nas funções de proteção (evita sequestro de search_path).
+alter function public.protect_profile_role() set search_path = public;
+alter function public.protect_professional_fields() set search_path = public;
+
+-- Observação: is_admin() e my_professional_id() continuam executáveis por anon/authenticated
+-- porque são usadas nas políticas de RLS. As views professional_busy_slots, professional_days_off
+-- e course_enrollment_counts são "security definer" de propósito: expõem só dados agregados/mínimos
+-- (horário ocupado, dia de folga, nº de inscritos) de tabelas que são privadas.
+
+
+-- ======== 0006_painel.sql ========
+-- Tesourinha Beauty · dados que o painel administrativo precisa
+
+-- E-mail no perfil (o painel lista usuários; auth.users não é acessível pela API).
+alter table public.profiles add column if not exists email text;
+
+update public.profiles p set email = u.email
+from auth.users u
+where u.id = p.id and p.email is null;
+
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, full_name, phone, email)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'full_name', split_part(new.email, '@', 1)),
+    new.raw_user_meta_data ->> 'phone',
+    new.email
+  );
+  return new;
+end $$;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+-- Valor do agendamento: quando o app não envia, usa o preço do serviço
+-- (o preço do profissional, se houver, tem prioridade).
+create or replace function public.fill_booking_price()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.price is null then
+    select coalesce(ps.price, s.price_from) into new.price
+    from public.services s
+    left join public.professional_services ps
+      on ps.service_id = s.id and ps.professional_id = new.professional_id
+    where s.id = new.service_id;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.fill_booking_price() from public, anon, authenticated;
+
+drop trigger if exists bookings_fill_price on public.bookings;
+create trigger bookings_fill_price
+  before insert on public.bookings
+  for each row execute function public.fill_booking_price();
+
+
+-- ======== 0007_permissoes_api.sql ========
+-- Tesourinha Beauty · permissões da API (Data API)
+-- Projetos novos do Supabase não liberam mais as tabelas do schema public para os papéis da API
+-- automaticamente. Quem decide o que cada um vê continua sendo o RLS (políticas das migrações anteriores).
+
+grant usage on schema public to anon, authenticated;
+
+-- Visitante (sem login): só leitura do catálogo público.
+grant select on public.categories, public.services, public.professionals, public.professional_services,
+  public.working_hours, public.reviews, public.courses, public.jobs to anon;
+
+-- Usuário logado: acesso às tabelas, sempre filtrado pelas políticas de RLS.
+grant select, insert, update, delete on all tables in schema public to authenticated;
+
+-- Views públicas (já liberadas nas migrações 0002/0003; repetido por segurança).
+grant select on public.professional_busy_slots, public.professional_days_off, public.course_enrollment_counts to anon, authenticated;
+
+-- Tabelas criadas no futuro por migrações já nascem liberadas para usuários logados (RLS continua valendo).
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+
+
+-- ======== 0008_fotos.sql ========
+-- Fotos reais: bucket público "fotos" no Supabase Storage.
+-- Cada usuário envia só para a própria pasta (<uid>/...); o admin envia para qualquer pasta.
+-- Leitura é pela URL pública (bucket público), sem permitir listar arquivos.
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('fotos', 'fotos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+create policy "fotos_envio_propria_pasta" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'fotos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+create policy "fotos_atualiza_propria_pasta" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'fotos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+create policy "fotos_remove_propria_pasta" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'fotos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- Foto/capa dos cursos e foto do profissional já existem (courses.cover_url, professionals.avatar_url).
+
+
+-- ======== 0009_notificacoes.sql ========
+-- Notificações: central de avisos no app (cliente e profissional), lembrete de agendamento
+-- e push no celular (Expo Push, enviado pela Edge Function "enviar-push").
+
+create extension if not exists pg_net;
+create extension if not exists pg_cron;
+
+-- ---------------------------------------------------------------
+-- Avisos
+-- ---------------------------------------------------------------
+create table public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null,          -- novo_agendamento | confirmado | cancelado | concluido | lembrete | aprovado | aviso
+  title text not null,
+  body text not null,
+  link text,                   -- rota no app, ex.: /bookings ou /appointment/<id>
+  app text not null default 'cliente' check (app in ('cliente', 'pro')),
+  read_at timestamptz,
+  pushed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index notifications_user_idx on public.notifications (user_id, created_at desc);
+alter table public.notifications enable row level security;
+
+create policy "ver meus avisos" on public.notifications for select using (user_id = auth.uid());
+create policy "marcar meus avisos" on public.notifications for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "apagar meus avisos" on public.notifications for delete using (user_id = auth.uid());
+create policy "admin gerencia avisos" on public.notifications for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- Tokens de push dos aparelhos
+-- ---------------------------------------------------------------
+create table public.push_tokens (
+  token text primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  app text not null check (app in ('cliente', 'pro')),
+  platform text,
+  updated_at timestamptz not null default now()
+);
+alter table public.push_tokens enable row level security;
+create policy "meus aparelhos" on public.push_tokens for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Preferências (tela Configurações do app do cliente)
+alter table public.profiles
+  add column notify_reminders boolean not null default true,
+  add column notify_courses boolean not null default true,
+  add column notify_jobs boolean not null default false;
+
+alter table public.bookings add column reminder_sent_at timestamptz;
+
+-- ---------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------
+create or replace function public.notify_user(p_user uuid, p_app text, p_kind text, p_title text, p_body text, p_link text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_user is null then return; end if;
+  insert into public.notifications (user_id, app, kind, title, body, link)
+  values (p_user, p_app, p_kind, p_title, p_body, p_link);
+end $$;
+revoke execute on function public.notify_user(uuid, text, text, text, text, text) from public, anon, authenticated;
+
+create or replace function public.fmt_br(ts timestamptz)
+returns text language sql immutable set search_path = public as $$
+  select to_char(ts at time zone 'America/Sao_Paulo', 'DD/MM "às" HH24:MI')
+$$;
+
+-- ---------------------------------------------------------------
+-- Gatilhos de agendamento
+-- ---------------------------------------------------------------
+create or replace function public.on_booking_notify()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_pro record;
+  v_service text;
+  v_client text;
+  v_when text := public.fmt_br(new.starts_at);
+begin
+  select p.id, p.name, p.profile_id into v_pro from public.professionals p where p.id = new.professional_id;
+  select s.name into v_service from public.services s where s.id = new.service_id;
+  select coalesce(pr.full_name, new.client_name, 'Cliente') into v_client
+    from (select 1) x left join public.profiles pr on pr.id = new.user_id;
+
+  if tg_op = 'INSERT' then
+    -- Encaixe é lançado pelo próprio profissional: não precisa avisar ninguém.
+    if new.source = 'app' then
+      perform public.notify_user(v_pro.profile_id, 'pro', 'novo_agendamento', 'Novo agendamento',
+        format('%s marcou %s para %s.', v_client, v_service, v_when), '/appointment/' || new.id);
+      perform public.notify_user(new.user_id, 'cliente', 'confirmado', 'Agendamento confirmado',
+        format('%s com %s, %s.', v_service, v_pro.name, v_when), '/bookings');
+    end if;
+    return new;
+  end if;
+
+  if new.status is distinct from old.status then
+    if new.status = 'cancelado' then
+      if auth.uid() is not null and auth.uid() = new.user_id then
+        perform public.notify_user(v_pro.profile_id, 'pro', 'cancelado', 'Agendamento cancelado',
+          format('%s cancelou %s de %s.', v_client, v_service, v_when), '/appointment/' || new.id);
+      else
+        perform public.notify_user(new.user_id, 'cliente', 'cancelado', 'Agendamento cancelado',
+          format('%s com %s, %s, foi cancelado. Que tal escolher outro horário?', v_service, v_pro.name, v_when), '/bookings');
+      end if;
+    elsif new.status = 'concluido' then
+      perform public.notify_user(new.user_id, 'cliente', 'concluido', 'Como foi seu atendimento?',
+        format('Conte como foi %s com %s. Sua avaliação ajuda outros clientes.', v_service, v_pro.name), '/bookings');
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_booking_notify() from public, anon, authenticated;
+
+create trigger bookings_notify
+  after insert or update of status on public.bookings
+  for each row execute function public.on_booking_notify();
+
+-- Cadastro profissional aprovado pela Associação
+create or replace function public.on_professional_status_notify()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'aprovado' and old.status is distinct from 'aprovado' then
+    perform public.notify_user(new.profile_id, 'pro', 'aprovado', 'Cadastro aprovado!',
+      'Seu perfil já aparece para os clientes no app Tesourinha Beauty. Boas vendas!', '/');
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_professional_status_notify() from public, anon, authenticated;
+
+create trigger professionals_status_notify
+  after update of status on public.professionals
+  for each row execute function public.on_professional_status_notify();
+
+-- ---------------------------------------------------------------
+-- Lembrete: ~24h antes (ou 2h antes, para quem marcou em cima da hora)
+-- ---------------------------------------------------------------
+create or replace function public.send_booking_reminders()
+returns int language plpgsql security definer set search_path = public as $$
+declare
+  r record;
+  n int := 0;
+begin
+  for r in
+    select b.id, b.user_id, b.starts_at, s.name as service, p.name as pro
+    from public.bookings b
+    join public.services s on s.id = b.service_id
+    join public.professionals p on p.id = b.professional_id
+    join public.profiles pr on pr.id = b.user_id
+    where b.status = 'confirmado'
+      and b.reminder_sent_at is null
+      and b.starts_at > now()
+      and (
+        (b.starts_at <= now() + interval '24 hours' and b.created_at <= b.starts_at - interval '26 hours')
+        or b.starts_at <= now() + interval '2 hours'
+      )
+      and pr.notify_reminders
+    for update of b skip locked
+  loop
+    perform public.notify_user(r.user_id, 'cliente', 'lembrete', 'Lembrete do seu horário',
+      format('%s com %s, %s. Até lá!', r.service, r.pro, public.fmt_br(r.starts_at)), '/bookings');
+    update public.bookings set reminder_sent_at = now() where id = r.id;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.send_booking_reminders() from public, anon, authenticated;
+
+select cron.schedule('lembretes-agendamento', '*/10 * * * *', $$select public.send_booking_reminders()$$);
+
+-- ---------------------------------------------------------------
+-- Push: cada aviso novo chama a Edge Function "enviar-push" (que só envia
+-- avisos ainda não enviados, então chamá-la de novo não duplica nada).
+-- ---------------------------------------------------------------
+create or replace function public.on_notification_push()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.push_tokens t where t.user_id = new.user_id and t.app = new.app) then
+    perform net.http_post(
+      url := 'https://nwykuwvtmvwlycizojom.supabase.co/functions/v1/enviar-push',
+      body := jsonb_build_object('id', new.id),
+      headers := '{"Content-Type": "application/json"}'::jsonb
+    );
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_notification_push() from public, anon, authenticated;
+
+create trigger notifications_push
+  after insert on public.notifications
+  for each row execute function public.on_notification_push();
+
+grant select, update, delete on public.notifications to authenticated;
+grant select, insert, update, delete on public.push_tokens to authenticated;
+
+
+-- ======== 0010_excluir_conta.sql ========
+-- Exclusão de conta pelo próprio usuário (exigência da Apple e da LGPD).
+-- Apaga o login e o perfil (e, em cascata, agendamentos, favoritos, inscrições, currículo,
+-- candidaturas, avisos e aparelhos). O cadastro profissional, se houver, sai do app
+-- e perde os dados de contato, mas o histórico de atendimentos de outros clientes é mantido.
+create or replace function public.delete_my_account()
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'Entre na sua conta para excluí-la';
+  end if;
+  update public.professionals
+     set active = false, phone = null, avatar_url = null, bio = ''
+   where profile_id = v_uid;
+  delete from auth.users where id = v_uid;
+end $$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+
+-- ======== 0011_area_aluno.sql ========
+-- Área do Aluno: aulas das turmas, presença por QR Code, materiais e certificado digital.
+
+-- ---------------------------------------------------------------
+-- Aulas (encontros) de cada curso
+-- ---------------------------------------------------------------
+create table public.course_classes (
+  id uuid primary key default gen_random_uuid(),
+  course_id uuid not null references public.courses (id) on delete cascade,
+  title text not null,                       -- ex.: "Módulo 1 · Visagismo"
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  room text,
+  teacher text,
+  -- Código do QR da chamada (o aluno escaneia na aula). Só o admin enxerga.
+  check_in_code text not null unique default encode(extensions.gen_random_bytes(9), 'hex'),
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at)
+);
+create index course_classes_course_idx on public.course_classes (course_id, starts_at);
+alter table public.course_classes enable row level security;
+
+-- Aluno vê as aulas pela view my_course_classes (sem o código da chamada).
+create policy "admin aulas" on public.course_classes for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- Presença
+-- ---------------------------------------------------------------
+create table public.attendance (
+  class_id uuid not null references public.course_classes (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  method text not null default 'qr' check (method in ('qr', 'manual')),
+  checked_at timestamptz not null default now(),
+  primary key (class_id, user_id)
+);
+alter table public.attendance enable row level security;
+create policy "minha presença" on public.attendance for select using (user_id = auth.uid() or public.is_admin());
+create policy "admin presença" on public.attendance for all using (public.is_admin()) with check (public.is_admin());
+
+-- Aulas que o aluno logado pode ver (sem o código da chamada) e se ele esteve presente.
+create view public.my_course_classes with (security_invoker = false) as
+  select c.id, c.course_id, c.title, c.starts_at, c.ends_at, c.room, c.teacher,
+         exists (select 1 from public.attendance a where a.class_id = c.id and a.user_id = auth.uid()) as present
+  from public.course_classes c
+  where exists (
+    select 1 from public.enrollments e
+    where e.course_id = c.course_id and e.user_id = auth.uid() and e.status in ('inscrito', 'concluído')
+  );
+
+-- ---------------------------------------------------------------
+-- Materiais (apostilas, vídeos, links)
+-- ---------------------------------------------------------------
+create table public.course_materials (
+  id uuid primary key default gen_random_uuid(),
+  course_id uuid not null references public.courses (id) on delete cascade,
+  title text not null,
+  url text not null,
+  kind text not null default 'link' check (kind in ('pdf', 'video', 'link')),
+  sort_order int not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.course_materials enable row level security;
+create policy "materiais do meu curso" on public.course_materials for select using (
+  public.is_admin() or exists (
+    select 1 from public.enrollments e
+    where e.course_id = course_materials.course_id and e.user_id = auth.uid() and e.status in ('inscrito', 'concluído')
+  )
+);
+create policy "admin materiais" on public.course_materials for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- Certificado
+-- ---------------------------------------------------------------
+alter table public.enrollments
+  add column completed_at timestamptz,
+  add column certificate_code text unique;
+
+-- Presença por QR: o aluno logado envia o código lido na aula.
+-- Vale de 30 min antes do início até 30 min depois do fim da aula.
+create or replace function public.check_in(p_code text)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  c record;
+begin
+  if v_uid is null then raise exception 'Entre na sua conta para registrar a presença'; end if;
+  select cc.*, co.title as course_title into c
+    from public.course_classes cc join public.courses co on co.id = cc.course_id
+   where cc.check_in_code = lower(trim(p_code));
+  if not found then raise exception 'QR Code inválido'; end if;
+  if now() < c.starts_at - interval '30 minutes' or now() > c.ends_at + interval '30 minutes' then
+    raise exception 'A chamada desta aula não está aberta agora';
+  end if;
+  if not exists (select 1 from public.enrollments e where e.course_id = c.course_id and e.user_id = v_uid and e.status = 'inscrito') then
+    raise exception 'Você não está inscrito(a) neste curso';
+  end if;
+  insert into public.attendance (class_id, user_id, method) values (c.id, v_uid, 'qr')
+  on conflict (class_id, user_id) do nothing;
+  return json_build_object('course', c.course_title, 'class', c.title, 'course_id', c.course_id);
+end $$;
+revoke execute on function public.check_in(text) from public, anon;
+grant execute on function public.check_in(text) to authenticated;
+
+-- Ao concluir (admin marca "concluído"): gera o código do certificado, avisa o aluno
+-- e, se ele já for profissional, aplica o selo "Formado pela Tesourinha".
+create or replace function public.on_enrollment_completed()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_course text;
+begin
+  if new.status = 'concluído' and old.status is distinct from 'concluído' then
+    new.completed_at := coalesce(new.completed_at, now());
+    new.certificate_code := coalesce(new.certificate_code, upper(encode(extensions.gen_random_bytes(5), 'hex')));
+    select title into v_course from public.courses where id = new.course_id;
+    perform public.notify_user(new.user_id, 'cliente', 'aprovado', 'Parabéns, você se formou!',
+      format('Seu certificado do curso %s está pronto no app.', v_course), '/my/courses');
+    update public.professionals set tesourinha_alumni = true where profile_id = new.user_id;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_enrollment_completed() from public, anon, authenticated;
+
+create trigger enrollments_completed
+  before update of status on public.enrollments
+  for each row execute function public.on_enrollment_completed();
+
+-- Quem se formou e depois vira profissional já entra com o selo.
+create or replace function public.on_professional_alumni()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.enrollments e where e.user_id = new.profile_id and e.status = 'concluído') then
+    new.tesourinha_alumni := true;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_professional_alumni() from public, anon, authenticated;
+
+create trigger professionals_alumni
+  before insert on public.professionals
+  for each row execute function public.on_professional_alumni();
+
+-- Verificação pública do certificado (página /certificado no site).
+create or replace function public.verify_certificate(p_code text)
+returns json language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'name', p.full_name,
+    'course', c.title,
+    'hours', c.duration_hours,
+    'completed_at', e.completed_at,
+    'code', e.certificate_code
+  )
+  from public.enrollments e
+  join public.profiles p on p.id = e.user_id
+  join public.courses c on c.id = e.course_id
+  where e.certificate_code = upper(trim(p_code)) and e.status = 'concluído'
+$$;
+grant execute on function public.verify_certificate(text) to anon, authenticated;
+
+grant select on public.my_course_classes to authenticated;
+grant select on public.attendance, public.course_materials to authenticated;
+grant select, insert, update, delete on public.course_classes, public.attendance, public.course_materials to authenticated;
+
+
+-- ======== 0012_materiais.sql ========
+-- Apostilas em PDF dos cursos: bucket público "materiais" (só o admin envia).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('materiais', 'materiais', true, 31457280, array['application/pdf'])
+on conflict (id) do nothing;
+
+create policy "materiais_admin_envia" on storage.objects
+  for insert to authenticated with check (bucket_id = 'materiais' and public.is_admin());
+create policy "materiais_admin_atualiza" on storage.objects
+  for update to authenticated using (bucket_id = 'materiais' and public.is_admin());
+create policy "materiais_admin_remove" on storage.objects
+  for delete to authenticated using (bucket_id = 'materiais' and public.is_admin());
+
+
+-- ======== 0013_pontos.sql ========
+-- Pontos "Tesourinhas" e níveis (Bronze, Prata, Ouro).
+-- Ganha-se pontos usando a plataforma; eles valem 12 meses e viram cupons de desconto na loja.
+
+-- ---------------------------------------------------------------
+-- Regras (o admin ajusta os valores no painel)
+-- ---------------------------------------------------------------
+create table public.points_rules (
+  key text primary key,
+  label text not null,
+  points int not null check (points >= 0),
+  active boolean not null default true
+);
+insert into public.points_rules (key, label, points) values
+  ('atendimento_cliente', 'Atendimento concluído (cliente)', 50),
+  ('avaliacao', 'Avaliação publicada', 20),
+  ('curso_concluido', 'Curso concluído', 200),
+  ('indicacao', 'Amigo indicado fez o 1º atendimento', 100),
+  ('atendimento_pro', 'Atendimento concluído (profissional)', 20)
+on conflict (key) do nothing;
+alter table public.points_rules enable row level security;
+create policy "regras visíveis" on public.points_rules for select using (true);
+create policy "admin regras" on public.points_rules for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- Extrato
+-- ---------------------------------------------------------------
+create table public.points_ledger (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  delta int not null check (delta <> 0),
+  reason text not null,                 -- chave da regra, 'resgate' ou 'ajuste'
+  description text not null,
+  ref_id uuid,                          -- agendamento, avaliação, inscrição, cupom...
+  created_at timestamptz not null default now(),
+  expires_at timestamptz,               -- só para créditos (12 meses)
+  unique (user_id, reason, ref_id)      -- evita crédito em dobro
+);
+create index points_ledger_user_idx on public.points_ledger (user_id, created_at desc);
+alter table public.points_ledger enable row level security;
+create policy "meu extrato" on public.points_ledger for select using (user_id = auth.uid() or public.is_admin());
+create policy "admin extrato" on public.points_ledger for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- Cupons (resgate de pontos)
+-- ---------------------------------------------------------------
+create table public.coupons (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  code text not null unique default upper(encode(extensions.gen_random_bytes(4), 'hex')),
+  value numeric(10, 2) not null check (value > 0),
+  source text not null default 'pontos',
+  expires_at timestamptz not null default now() + interval '90 days',
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.coupons enable row level security;
+create policy "meus cupons" on public.coupons for select using (user_id = auth.uid() or public.is_admin());
+create policy "admin cupons" on public.coupons for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- Indicação
+-- ---------------------------------------------------------------
+alter table public.profiles
+  add column referral_code text unique,
+  add column referred_by uuid references public.profiles (id) on delete set null;
+
+-- Código de indicação do usuário logado (gera na primeira vez, para contas antigas).
+create or replace function public.my_referral_code()
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_code text;
+begin
+  if auth.uid() is null then return null; end if;
+  select referral_code into v_code from public.profiles where id = auth.uid();
+  if v_code is null then
+    v_code := upper(encode(extensions.gen_random_bytes(3), 'hex'));
+    update public.profiles set referral_code = v_code where id = auth.uid();
+  end if;
+  return v_code;
+end $$;
+revoke execute on function public.my_referral_code() from public, anon;
+grant execute on function public.my_referral_code() to authenticated;
+
+create or replace function public.set_referral_code()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.referral_code is null then
+    new.referral_code := upper(encode(extensions.gen_random_bytes(3), 'hex'));
+  end if;
+  return new;
+end $$;
+create trigger profiles_referral_code before insert on public.profiles
+  for each row execute function public.set_referral_code();
+
+-- Quem se cadastra com código de indicação (metadado "ref" do cadastro) fica ligado a quem indicou.
+create or replace function public.link_referral()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_ref text;
+  v_by uuid;
+begin
+  select raw_user_meta_data->>'ref' into v_ref from auth.users where id = new.id;
+  if v_ref is not null and length(trim(v_ref)) > 0 then
+    select id into v_by from public.profiles where referral_code = upper(trim(v_ref)) and id <> new.id;
+    if v_by is not null then
+      update public.profiles set referred_by = v_by where id = new.id;
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.link_referral() from public, anon, authenticated;
+create trigger profiles_link_referral after insert on public.profiles
+  for each row execute function public.link_referral();
+
+-- ---------------------------------------------------------------
+-- Saldo (FIFO: o resgate consome primeiro os pontos mais antigos) e nível
+-- ---------------------------------------------------------------
+create or replace function public.points_summary(p_user uuid default auth.uid())
+returns json language plpgsql stable security definer set search_path = public as $$
+declare
+  v_spent int;
+  v_balance int := 0;
+  v_year int;
+  v_expiring int := 0;
+  r record;
+  v_use int;
+  v_left int;
+  v_level text;
+  v_next int;
+begin
+  if p_user is null or (p_user <> auth.uid() and not public.is_admin()) then
+    raise exception 'Sem acesso';
+  end if;
+  select coalesce(-sum(delta), 0) into v_spent from public.points_ledger where user_id = p_user and delta < 0;
+  for r in select delta, expires_at from public.points_ledger where user_id = p_user and delta > 0 order by created_at loop
+    v_use := least(r.delta, v_spent);
+    v_spent := v_spent - v_use;
+    v_left := r.delta - v_use;
+    if r.expires_at is null or r.expires_at > now() then
+      v_balance := v_balance + v_left;
+      if r.expires_at is not null and r.expires_at <= now() + interval '30 days' then
+        v_expiring := v_expiring + v_left;
+      end if;
+    end if;
+  end loop;
+  select coalesce(sum(delta), 0) into v_year from public.points_ledger
+   where user_id = p_user and delta > 0 and created_at > now() - interval '12 months';
+  v_level := case when v_year >= 1500 then 'Ouro' when v_year >= 500 then 'Prata' else 'Bronze' end;
+  v_next := case when v_year >= 1500 then null when v_year >= 500 then 1500 else 500 end;
+  return json_build_object('balance', v_balance, 'year_points', v_year, 'level', v_level,
+    'next_level_at', v_next, 'expiring_30d', v_expiring);
+end $$;
+grant execute on function public.points_summary(uuid) to authenticated;
+
+-- Crédito de pontos conforme a regra (ignora regra desligada e crédito repetido).
+create or replace function public.award_points(p_user uuid, p_rule text, p_ref uuid, p_desc text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_pts int;
+begin
+  if p_user is null then return; end if;
+  select points into v_pts from public.points_rules where key = p_rule and active;
+  if v_pts is null or v_pts <= 0 then return; end if;
+  insert into public.points_ledger (user_id, delta, reason, description, ref_id, expires_at)
+  values (p_user, v_pts, p_rule, p_desc, p_ref, now() + interval '12 months')
+  on conflict (user_id, reason, ref_id) do nothing;
+  if found then
+    perform public.notify_user(p_user, case when p_rule = 'atendimento_pro' then 'pro' else 'cliente' end, 'pontos',
+      format('+%s Tesourinhas', v_pts), p_desc, '/points');
+  end if;
+end $$;
+revoke execute on function public.award_points(uuid, text, uuid, text) from public, anon, authenticated;
+
+-- Resgate: 100 pontos = R$ 5,00 de cupom (múltiplos de 100).
+create or replace function public.redeem_points(p_points int)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_balance int;
+  v_coupon public.coupons;
+begin
+  if v_uid is null then raise exception 'Entre na sua conta'; end if;
+  if p_points is null or p_points < 100 or p_points % 100 <> 0 then
+    raise exception 'Resgate em múltiplos de 100 pontos';
+  end if;
+  perform pg_advisory_xact_lock(hashtext(v_uid::text));
+  v_balance := (public.points_summary(v_uid)->>'balance')::int;
+  if v_balance < p_points then raise exception 'Saldo insuficiente'; end if;
+  insert into public.coupons (user_id, value) values (v_uid, p_points / 100 * 5) returning * into v_coupon;
+  insert into public.points_ledger (user_id, delta, reason, description, ref_id)
+  values (v_uid, -p_points, 'resgate', format('Cupom %s de R$ %s', v_coupon.code, to_char(v_coupon.value, 'FM999990D00')), v_coupon.id);
+  return json_build_object('code', v_coupon.code, 'value', v_coupon.value, 'expires_at', v_coupon.expires_at);
+end $$;
+revoke execute on function public.redeem_points(int) from public, anon;
+grant execute on function public.redeem_points(int) to authenticated;
+
+-- ---------------------------------------------------------------
+-- Gatilhos que dão pontos
+-- ---------------------------------------------------------------
+create or replace function public.on_booking_points()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_pro record;
+  v_service text;
+  v_ref uuid;
+  v_first boolean;
+begin
+  if new.status = 'concluido' and old.status is distinct from 'concluido' then
+    select name, profile_id into v_pro from public.professionals where id = new.professional_id;
+    select name into v_service from public.services where id = new.service_id;
+    perform public.award_points(new.user_id, 'atendimento_cliente', new.id, format('%s com %s', v_service, v_pro.name));
+    perform public.award_points(v_pro.profile_id, 'atendimento_pro', new.id, format('Atendimento de %s', v_service));
+    -- Indicação: primeiro atendimento concluído do indicado vale pontos para quem indicou.
+    if new.user_id is not null then
+      select referred_by into v_ref from public.profiles where id = new.user_id;
+      select not exists (select 1 from public.bookings b where b.user_id = new.user_id and b.status = 'concluido' and b.id <> new.id) into v_first;
+      if v_ref is not null and v_first then
+        perform public.award_points(v_ref, 'indicacao', new.user_id, 'Seu convite virou atendimento');
+      end if;
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_booking_points() from public, anon, authenticated;
+create trigger bookings_points after update of status on public.bookings
+  for each row execute function public.on_booking_points();
+
+create or replace function public.on_review_points()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform public.award_points(new.user_id, 'avaliacao', new.id, 'Obrigado pela avaliação!');
+  return new;
+end $$;
+revoke execute on function public.on_review_points() from public, anon, authenticated;
+create trigger reviews_points after insert on public.reviews
+  for each row execute function public.on_review_points();
+
+create or replace function public.on_course_points()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_course text;
+begin
+  if new.status = 'concluído' and old.status is distinct from 'concluído' then
+    select title into v_course from public.courses where id = new.course_id;
+    perform public.award_points(new.user_id, 'curso_concluido', new.id, format('Formatura: %s', v_course));
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_course_points() from public, anon, authenticated;
+create trigger enrollments_points after update of status on public.enrollments
+  for each row execute function public.on_course_points();
+
+grant select on public.points_rules to anon, authenticated;
+grant select on public.points_ledger, public.coupons to authenticated;
+grant insert, update, delete on public.points_rules, public.points_ledger, public.coupons to authenticated;
+
+
+-- ======== 0014_loja.sql ========
+-- Loja Tesourinha: produtos com preço Pro (profissional aprovado paga menos),
+-- carrinho, pedidos, cupons de pontos e acompanhamento pelo painel.
+-- Pagamento: começa "na retirada"; o Mercado Pago entra depois (colunas já previstas).
+
+-- ---------------------------------------------------------------
+-- Configuração (uma linha só)
+-- ---------------------------------------------------------------
+create table public.store_settings (
+  id int primary key default 1 check (id = 1),
+  open boolean not null default true,
+  pro_discount_pct int not null default 15 check (pro_discount_pct between 0 and 90), -- desconto Pro padrão
+  pickup_address text not null default 'Retirada na Associação Tesourinha',
+  delivery_enabled boolean not null default false,
+  delivery_fee numeric(10, 2) not null default 0 check (delivery_fee >= 0),
+  online_payment boolean not null default false  -- liga quando o Mercado Pago estiver configurado
+);
+insert into public.store_settings (id) values (1) on conflict do nothing;
+alter table public.store_settings enable row level security;
+create policy "config visível" on public.store_settings for select using (true);
+create policy "admin config" on public.store_settings for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- Produtos
+-- ---------------------------------------------------------------
+create table public.products (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text not null default '',
+  category text not null default 'Cabelo',
+  price numeric(10, 2) not null check (price > 0),
+  pro_price numeric(10, 2) check (pro_price > 0),   -- vazio = usa o desconto Pro padrão
+  stock int not null default 0 check (stock >= 0),
+  image_url text,
+  active boolean not null default true,
+  sort_order int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index products_active_idx on public.products (active, category, sort_order);
+alter table public.products enable row level security;
+create policy "produtos ativos" on public.products for select using (active or public.is_admin());
+create policy "admin produtos" on public.products for all using (public.is_admin()) with check (public.is_admin());
+
+-- Profissional aprovado e ativo compra com preço Pro.
+create or replace function public.is_pro_buyer(p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.professionals where profile_id = p_user and status = 'aprovado' and active)
+$$;
+grant execute on function public.is_pro_buyer(uuid) to authenticated;
+
+-- Preço Pro efetivo de um produto.
+create or replace function public.pro_price_of(p public.products)
+returns numeric language sql stable set search_path = public as $$
+  select coalesce(p.pro_price, round(p.price * (100 - (select pro_discount_pct from public.store_settings where id = 1)) / 100.0, 2))
+$$;
+
+-- ---------------------------------------------------------------
+-- Pedidos
+-- ---------------------------------------------------------------
+create table public.orders (
+  id uuid primary key default gen_random_uuid(),
+  number int generated always as identity,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  status text not null default 'novo'
+    check (status in ('novo', 'pago', 'separando', 'pronto', 'enviado', 'entregue', 'cancelado')),
+  pro_price boolean not null default false,
+  subtotal numeric(10, 2) not null,
+  discount numeric(10, 2) not null default 0,
+  delivery_fee numeric(10, 2) not null default 0,
+  total numeric(10, 2) not null,
+  coupon_id uuid references public.coupons (id) on delete set null,
+  delivery text not null default 'retirada' check (delivery in ('retirada', 'entrega')),
+  address text,
+  payment_method text not null default 'retirada' check (payment_method in ('retirada', 'pix', 'cartao')),
+  payment_status text not null default 'pendente' check (payment_status in ('pendente', 'aprovado', 'recusado', 'estornado')),
+  payment_ref text,                    -- id do pagamento no Mercado Pago
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index orders_user_idx on public.orders (user_id, created_at desc);
+create index orders_status_idx on public.orders (status, created_at desc);
+alter table public.orders enable row level security;
+create policy "meus pedidos" on public.orders for select using (user_id = auth.uid() or public.is_admin());
+create policy "admin pedidos" on public.orders for all using (public.is_admin()) with check (public.is_admin());
+
+create table public.order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders (id) on delete cascade,
+  product_id uuid references public.products (id) on delete set null,
+  name text not null,
+  unit_price numeric(10, 2) not null,
+  qty int not null check (qty > 0)
+);
+create index order_items_order_idx on public.order_items (order_id);
+alter table public.order_items enable row level security;
+create policy "itens dos meus pedidos" on public.order_items for select using (
+  public.is_admin() or exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid())
+);
+create policy "admin itens" on public.order_items for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- Fechar pedido: preços, estoque e cupom são conferidos no banco.
+-- p_items: [{"product_id": "...", "qty": 2}, ...]
+-- ---------------------------------------------------------------
+create or replace function public.place_order(p_items jsonb, p_coupon text default null, p_delivery text default 'retirada',
+  p_address text default null, p_payment text default 'retirada', p_notes text default null)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_cfg public.store_settings;
+  v_pro boolean;
+  v_item jsonb;
+  v_prod public.products;
+  v_qty int;
+  v_unit numeric;
+  v_subtotal numeric := 0;
+  v_discount numeric := 0;
+  v_fee numeric := 0;
+  v_coupon public.coupons;
+  v_order public.orders;
+begin
+  if v_uid is null then raise exception 'Entre na sua conta para comprar'; end if;
+  select * into v_cfg from public.store_settings where id = 1;
+  if not v_cfg.open then raise exception 'A loja está fechada no momento'; end if;
+  if p_items is null or jsonb_array_length(p_items) = 0 then raise exception 'Seu carrinho está vazio'; end if;
+  if p_delivery not in ('retirada', 'entrega') then raise exception 'Forma de entrega inválida'; end if;
+  if p_delivery = 'entrega' then
+    if not v_cfg.delivery_enabled then raise exception 'Entrega indisponível; escolha retirada'; end if;
+    if coalesce(length(trim(p_address)), 0) < 8 then raise exception 'Informe o endereço de entrega'; end if;
+    v_fee := v_cfg.delivery_fee;
+  end if;
+  if p_payment <> 'retirada' and not v_cfg.online_payment then raise exception 'Pagamento online ainda não disponível'; end if;
+  v_pro := public.is_pro_buyer(v_uid);
+
+  insert into public.orders (user_id, pro_price, subtotal, total, delivery, address, payment_method, notes)
+  values (v_uid, v_pro, 0, 0, p_delivery, nullif(trim(p_address), ''), p_payment, nullif(trim(p_notes), ''))
+  returning * into v_order;
+
+  for v_item in select * from jsonb_array_elements(p_items) loop
+    v_qty := (v_item->>'qty')::int;
+    if v_qty is null or v_qty < 1 or v_qty > 50 then raise exception 'Quantidade inválida'; end if;
+    select * into v_prod from public.products where id = (v_item->>'product_id')::uuid and active for update;
+    if not found then raise exception 'Um produto do carrinho não está mais disponível'; end if;
+    if v_prod.stock < v_qty then raise exception 'Só temos % unidade(s) de %', v_prod.stock, v_prod.name; end if;
+    v_unit := case when v_pro then public.pro_price_of(v_prod) else v_prod.price end;
+    update public.products set stock = stock - v_qty where id = v_prod.id;
+    insert into public.order_items (order_id, product_id, name, unit_price, qty) values (v_order.id, v_prod.id, v_prod.name, v_unit, v_qty);
+    v_subtotal := v_subtotal + v_unit * v_qty;
+  end loop;
+
+  if coalesce(trim(p_coupon), '') <> '' then
+    select * into v_coupon from public.coupons
+     where code = upper(trim(p_coupon)) and user_id = v_uid and used_at is null and expires_at > now()
+     for update;
+    if not found then raise exception 'Cupom inválido, vencido ou já usado'; end if;
+    v_discount := least(v_coupon.value, v_subtotal);
+    update public.coupons set used_at = now() where id = v_coupon.id;
+  end if;
+
+  update public.orders
+     set subtotal = v_subtotal, discount = v_discount, delivery_fee = v_fee,
+         total = v_subtotal - v_discount + v_fee, coupon_id = v_coupon.id
+   where id = v_order.id
+  returning * into v_order;
+
+  perform public.notify_user(v_uid, case when v_pro then 'pro' else 'cliente' end, 'pedido',
+    format('Pedido #%s recebido', v_order.number),
+    case when p_delivery = 'retirada' then format('Avisaremos quando estiver pronto para retirar. Total %s.', to_char(v_order.total, 'FML999G990D00'))
+         else format('Avisaremos quando sair para entrega. Total %s.', to_char(v_order.total, 'FML999G990D00')) end,
+    '/orders');
+  return json_build_object('id', v_order.id, 'number', v_order.number, 'total', v_order.total);
+end $$;
+revoke execute on function public.place_order(jsonb, text, text, text, text, text) from public, anon;
+grant execute on function public.place_order(jsonb, text, text, text, text, text) to authenticated;
+
+-- Cliente cancela o próprio pedido enquanto ainda não foi separado.
+create or replace function public.cancel_my_order(p_order uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.orders set status = 'cancelado'
+   where id = p_order and user_id = auth.uid() and status = 'novo' and payment_status = 'pendente';
+  if not found then raise exception 'Este pedido não pode mais ser cancelado pelo app'; end if;
+end $$;
+revoke execute on function public.cancel_my_order(uuid) from public, anon;
+grant execute on function public.cancel_my_order(uuid) to authenticated;
+
+-- Mudança de status: devolve estoque/cupom ao cancelar e avisa o cliente.
+create or replace function public.on_order_status()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_title text;
+  v_body text;
+begin
+  new.updated_at := now();
+  if new.status = old.status then return new; end if;
+  if new.status = 'cancelado' then
+    update public.products p set stock = p.stock + i.qty
+      from public.order_items i where i.order_id = new.id and i.product_id = p.id;
+    if new.coupon_id is not null then
+      update public.coupons set used_at = null where id = new.coupon_id and expires_at > now();
+    end if;
+  end if;
+  v_title := format('Pedido #%s', new.number);
+  v_body := case new.status
+    when 'pago' then 'Pagamento confirmado. Já estamos separando.'
+    when 'separando' then 'Estamos separando seus produtos.'
+    when 'pronto' then 'Seu pedido está pronto para retirada.'
+    when 'enviado' then 'Seu pedido saiu para entrega.'
+    when 'entregue' then 'Pedido entregue. Obrigado pela compra!'
+    when 'cancelado' then 'Pedido cancelado. Se usou cupom, ele voltou para você.'
+    else null end;
+  if v_body is not null then
+    perform public.notify_user(new.user_id, case when new.pro_price then 'pro' else 'cliente' end, 'pedido', v_title, v_body, '/orders');
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_order_status() from public, anon, authenticated;
+create trigger orders_status before update on public.orders
+  for each row execute function public.on_order_status();
+
+-- Pontos por compra entregue (regra ajustável no painel: pontos por pedido).
+insert into public.points_rules (key, label, points) values ('compra_loja', 'Compra na loja entregue', 30)
+on conflict (key) do nothing;
+
+create or replace function public.on_order_points()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'entregue' and old.status is distinct from 'entregue' then
+    perform public.award_points(new.user_id, 'compra_loja', new.id, format('Compra #%s na loja', new.number));
+  end if;
+  return new;
+end $$;
+revoke execute on function public.on_order_points() from public, anon, authenticated;
+create trigger orders_points after update of status on public.orders
+  for each row execute function public.on_order_points();
+
+grant select on public.store_settings, public.products to anon, authenticated;
+grant select on public.orders, public.order_items to authenticated;
+grant insert, update, delete on public.store_settings, public.products, public.orders, public.order_items to authenticated;
+
+
+-- ======== 0015_loja_vitrine.sql ========
+-- Vitrine da loja: quantos produtos por linha (o admin escolhe 1 ou 2) e destaque de produto.
+alter table public.store_settings
+  add column if not exists grid_columns int not null default 2 check (grid_columns in (1, 2)),
+  add column if not exists banner_title text not null default 'Produtos profissionais para sua beleza',
+  add column if not exists banner_subtitle text not null default 'Use seus cupons de pontos. Profissional aprovado compra com desconto.',
+  add column if not exists banner_image_url text;
+
+alter table public.products
+  add column if not exists featured boolean not null default false;
+
+
+-- ======== 0016_mercado_pago.sql ========
+-- Pagamento online pelo Mercado Pago (Checkout Pro: Pix, cartão e boleto na mesma tela).
+-- O pedido é criado como antes (place_order) com p_payment = 'mercadopago'; a Edge Function
+-- "mp-pagar" cria o link de pagamento e a "mp-webhook" confirma quando o Mercado Pago aprova.
+alter table public.orders drop constraint if exists orders_payment_method_check;
+alter table public.orders add constraint orders_payment_method_check
+  check (payment_method in ('retirada', 'pix', 'cartao', 'mercadopago'));
+
+alter table public.orders
+  add column if not exists payment_url text,          -- link do checkout (reaproveitado no botão "Pagar")
+  add column if not exists paid_at timestamptz;
+
+-- Chamada só pela Edge Function mp-webhook (service role), depois de consultar o pagamento
+-- direto na API do Mercado Pago. Aprovado: marca pago e avisa; recusado/estornado: só registra.
+create or replace function public.mp_payment_update(p_order uuid, p_status text, p_payment_id text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v public.orders;
+begin
+  select * into v from public.orders where id = p_order for update;
+  if not found then return; end if;
+  if p_status = 'approved' then
+    update public.orders
+       set payment_status = 'aprovado', payment_ref = p_payment_id, paid_at = coalesce(paid_at, now()),
+           status = case when status = 'novo' then 'pago' else status end
+     where id = p_order;
+  elsif p_status in ('rejected', 'cancelled') and v.payment_status = 'pendente' then
+    update public.orders set payment_status = 'recusado', payment_ref = p_payment_id where id = p_order;
+  elsif p_status in ('refunded', 'charged_back') then
+    update public.orders set payment_status = 'estornado', payment_ref = p_payment_id where id = p_order;
+  end if;
+end $$;
+revoke execute on function public.mp_payment_update(uuid, text, text) from public, anon, authenticated;
+
+-- Quem teve o cartão recusado pode tentar de novo: o pedido volta a "pendente".
+create or replace function public.retry_my_payment(p_order uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.orders set payment_status = 'pendente'
+   where id = p_order and user_id = auth.uid() and payment_status = 'recusado' and status = 'novo';
+end $$;
+revoke execute on function public.retry_my_payment(uuid) from public, anon;
+grant execute on function public.retry_my_payment(uuid) to authenticated;

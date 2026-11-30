@@ -10,7 +10,10 @@
     "ios": {
       "bundleIdentifier": "br.org.tesourinha.beauty",
       "supportsTablet": false,
-      "icon": "./assets/images/icon.png"
+      "icon": "./assets/images/icon.png",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -19,7 +22,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "br.org.tesourinha.beauty"
+      "package": "br.org.tesourinha.beauty",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "output": "single",
@@ -34,6 +40,19 @@
           "backgroundColor": "#0B0B0C",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 140
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF6A13"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "O Tesourinha Beauty usa a câmera para ler o QR Code da chamada nas aulas.",
+          "recordAudioAndroid": false
         }
       ]
     ],

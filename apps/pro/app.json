@@ -10,7 +10,10 @@
     "ios": {
       "bundleIdentifier": "br.org.tesourinha.pro",
       "supportsTablet": false,
-      "icon": "./assets/images/icon.png"
+      "icon": "./assets/images/icon.png",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -19,7 +22,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "br.org.tesourinha.pro"
+      "package": "br.org.tesourinha.pro",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "output": "single",
@@ -34,6 +40,19 @@
           "backgroundColor": "#0B0B0C",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 140
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Tesourinha Pro usa suas fotos para você escolher a foto do seu perfil.",
+          "cameraPermission": "O Tesourinha Pro usa a câmera para você tirar a foto do seu perfil."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF6A13"
         }
       ]
     ],

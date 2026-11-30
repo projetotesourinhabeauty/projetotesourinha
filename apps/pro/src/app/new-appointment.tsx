@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
@@ -26,11 +26,12 @@ export default function NewAppointment() {
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const offer = services.find((s) => s.serviceId === serviceId);
   const slots = offer ? freeSlots(date, offer.durationMin) : [];
 
-  const save = () => {
+  const save = async () => {
     if (!offer) return;
     if (name.trim().length < 2) {
       haptic.warning();
@@ -40,7 +41,8 @@ export default function NewAppointment() {
       haptic.warning();
       return setError('Escolha um horário livre.');
     }
-    addAppointment({
+    setSaving(true);
+    const res = await addAppointment({
       clientName: name.trim(),
       clientPhone: phone.trim(),
       serviceId: offer.serviceId,
@@ -50,6 +52,12 @@ export default function NewAppointment() {
       price: offer.price,
       notes: notes.trim() || undefined,
     });
+    setSaving(false);
+    if (!res.ok) {
+      haptic.warning();
+      setTime('');
+      return setError(res.error);
+    }
     haptic.success();
     router.back();
   };
@@ -58,7 +66,7 @@ export default function NewAppointment() {
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
       <Text variant="title1">Novo encaixe</Text>
       <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Fechar">
-        <Ionicons name="close" size={18} color={colors.textSecondary} />
+        <Icon name="close" size={18} color={colors.textSecondary} />
       </Pressable>
     </View>
   );
@@ -128,12 +136,12 @@ export default function NewAppointment() {
 
         {!!error && (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft }}>
-            <Ionicons name="alert-circle" size={18} color={colors.danger} />
+            <Icon name="alert-circle" size={18} color={colors.danger} />
             <Text variant="footnote" color={colors.danger} style={{ flex: 1 }}>{error}</Text>
           </View>
         )}
 
-        <Button title={time ? `Marcar às ${time}` : 'Marcar horário'} icon="checkmark" onPress={save} />
+        <Button title={time ? `Marcar às ${time}` : 'Marcar horário'} icon="checkmark" loading={saving} onPress={save} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

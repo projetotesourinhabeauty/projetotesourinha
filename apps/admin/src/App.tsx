@@ -8,8 +8,10 @@ import Courses from './pages/Courses'
 import Dashboard from './pages/Dashboard'
 import Jobs from './pages/Jobs'
 import Login from './pages/Login'
+import Points from './pages/Points'
 import Professionals from './pages/Professionals'
 import Services from './pages/Services'
+import StorePage from './pages/Store'
 import UsersPage from './pages/Users'
 
 // BASE_URL vem como "/admin/"; sem a barra final, "/admin" também casa com o basename
@@ -17,7 +19,8 @@ import UsersPage from './pages/Users'
 const BASENAME = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
 
 function Routed() {
-  const { session } = useStore()
+  const { session, loading } = useStore()
+  if (loading) return <div style={{ display: 'grid', placeItems: 'center', height: '100vh', color: '#8E8E93' }}>Carregando dados…</div>
   if (!session) return <Login />
   return (
     <Routes>
@@ -29,6 +32,8 @@ function Routed() {
         <Route path="cursos" element={<Courses />} />
         <Route path="vagas" element={<Jobs />} />
         <Route path="usuarios" element={<UsersPage />} />
+        <Route path="pontos" element={<Points />} />
+        <Route path="loja" element={<StorePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

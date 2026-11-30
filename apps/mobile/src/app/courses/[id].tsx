@@ -1,9 +1,11 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
+import { Icon } from '@/components/icon';
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
 import { BottomBar, Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Badge, Button, Card, SectionHeader, Text } from '@/components/ui';
+import { courseCover } from '@/data/imagery';
 import { findCourse } from '@/data/catalog';
 import { notify } from '@/lib/confirm';
 import { formatDayLong } from '@/lib/format';
@@ -31,6 +33,15 @@ export default function CourseDetail() {
         </View>
       </ScreenHeader>
       <Sheet contentStyle={{ gap: spacing.xxl, paddingBottom: 160 }}>
+        {(
+          <Image
+            source={{ uri: courseCover(course, 1000, 560) }}
+            style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: radius.xl, backgroundColor: colors.surfaceMuted }}
+            contentFit="cover"
+            transition={200}
+            accessibilityLabel={`Foto do curso ${course.title}`}
+          />
+        )}
         <Card style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg }}>
           {[
             ['time-outline', 'Carga horária', `${course.durationHours} horas`],
@@ -39,7 +50,7 @@ export default function CourseDetail() {
             ['people-outline', 'Vagas', full ? 'Turma completa' : `${left} restantes`],
           ].map(([icon, label, value]) => (
             <View key={label} style={{ width: '50%', flexDirection: 'row', gap: 10, paddingRight: 8 }}>
-              <Ionicons name={icon as never} size={20} color={colors.brand} />
+              <Icon name={icon as never} size={20} color={colors.brand} />
               <View style={{ flex: 1 }}>
                 <Text variant="caption" color={colors.textSecondary}>{label}</Text>
                 <Text variant="subhead" weight="600">{value}</Text>
@@ -74,7 +85,7 @@ export default function CourseDetail() {
         </View>
 
         <View style={{ flexDirection: 'row', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.brandSoft }}>
-          <Ionicons name="heart" size={20} color={colors.brand} />
+          <Icon name="heart" size={20} color={colors.brand} />
           <Text variant="footnote" color={colors.text} style={{ flex: 1 }}>
             Curso oferecido gratuitamente pela Associação Tesourinha. Alunos formados ganham destaque no app e acesso prioritário às vagas.
           </Text>
@@ -82,14 +93,14 @@ export default function CourseDetail() {
       </Sheet>
       <BottomBar>
         <Button
-          title={enrolled ? 'Inscrição confirmada' : full ? 'Entrar na lista de espera' : 'Quero me inscrever'}
-          icon={enrolled ? 'checkmark-circle' : undefined}
-          variant={enrolled ? 'secondary' : 'primary'}
-          disabled={enrolled}
+          title={enrolled ? 'Abrir minha turma' : full ? 'Entrar na lista de espera' : 'Quero me inscrever'}
+          icon={enrolled ? 'school-outline' : undefined}
+          variant={enrolled ? 'dark' : 'primary'}
           onPress={() => {
+            if (enrolled) return router.push({ pathname: '/student/[id]', params: { id: course.id } });
             enroll(course.id);
             haptic.success();
-            notify(full ? 'Você está na lista de espera' : 'Inscrição realizada!', full ? 'Avisaremos assim que abrir uma vaga.' : 'Enviaremos os detalhes da turma por e-mail e WhatsApp.');
+            notify(full ? 'Você está na lista de espera' : 'Inscrição realizada!', full ? 'Avisaremos assim que abrir uma vaga.' : 'As datas das aulas e os materiais ficam em Perfil › Meus cursos.');
           }}
         />
       </BottomBar>

@@ -1,7 +1,6 @@
-import type { Ionicons } from '@expo/vector-icons';
+import type { IconName } from './icons';
 
-/** Nome de um ícone Ionicons (sem depender de React, para o painel web também usar estes tipos). */
-export type IconName = keyof typeof Ionicons.glyphMap;
+export type { IconName };
 
 export type CategoryId = 'cabelo' | 'barba' | 'estetica' | 'unhas' | 'depilacao' | 'spa' | 'maquiagem';
 
@@ -71,6 +70,8 @@ export interface Course {
   description: string;
   modules: string[];
   certificate: boolean;
+  /** Foto de capa (Supabase Storage). */
+  coverUrl?: string;
 }
 
 export type JobType = 'Tempo integral' | 'Meio período' | 'Freelance' | 'Comissionado';

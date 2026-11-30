@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
@@ -9,6 +9,7 @@ import { ScissorsMark } from '@/components/logo';
 import { Button, Chip, Field, Text } from '@/components/ui';
 import { categories } from '@/data/catalog';
 import type { CategoryId } from '@/data/types';
+import { openPrivacy, openTerms } from '@/lib/account';
 import { haptic } from '@/lib/haptics';
 import { usePro } from '@/store/pro-store';
 import { colors, radius, spacing } from '@/theme';
@@ -19,7 +20,7 @@ const AVATAR_COLORS = ['#FF8A3D', '#E5560A', '#3A3A3C', '#1C1C1E', '#C2410C'];
 export default function Auth() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const [mode, setMode] = useState<'login' | 'signup'>(params.mode === 'login' ? 'login' : 'signup');
-  const { signInDemo, signUp } = usePro();
+  const { signInDemo, signUp, signInWithEmail, signUpWithEmail, remote } = usePro();
   const insets = useSafeAreaInsets();
 
   const [name, setName] = useState('');
@@ -52,21 +53,35 @@ export default function Auth() {
     }
     setError('');
     setLoading(true);
-    // MVP: autenticação local. Substituir por supabase.auth.signUp / signInWithPassword.
+    const profile = {
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      phone,
+      role: role.trim(),
+      bio: '',
+      neighborhood: neighborhood.trim() || 'São Paulo, SP',
+      yearsExperience: Number(years.replace(/\D/g, '')) || 0,
+      tesourinhaAlumni: alumni,
+      categoryIds: cats,
+      avatarColor: AVATAR_COLORS[name.length % AVATAR_COLORS.length]!,
+    };
+
+    if (remote) {
+      void (async () => {
+        const res = isSignup ? await signUpWithEmail(profile, password) : await signInWithEmail(email, password);
+        setLoading(false);
+        if (!res.ok) return fail(res.error);
+        haptic.success();
+        router.dismissAll();
+        router.replace('/');
+      })();
+      return;
+    }
+
+    // Modo demonstração: autenticação local, sem servidor.
     setTimeout(() => {
       if (isSignup) {
-        signUp({
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          phone,
-          role: role.trim(),
-          bio: '',
-          neighborhood: neighborhood.trim() || 'São Paulo, SP',
-          yearsExperience: Number(years.replace(/\D/g, '')) || 0,
-          tesourinhaAlumni: alumni,
-          categoryIds: cats,
-          avatarColor: AVATAR_COLORS[name.length % AVATAR_COLORS.length]!,
-        });
+        signUp(profile);
         haptic.success();
         router.dismissAll();
         router.replace('/pending');
@@ -87,7 +102,7 @@ export default function Auth() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <ScissorsMark size={44} />
           <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="close" size={18} color={colors.textSecondary} />
+            <Icon name="close" size={18} color={colors.textSecondary} />
           </Pressable>
         </View>
 
@@ -126,7 +141,7 @@ export default function Auth() {
                 </View>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: colors.brandSoftBorder }}>
-                <Ionicons name="school" size={22} color={colors.brand} />
+                <Icon name="school" size={22} color={colors.brand} />
                 <View style={{ flex: 1 }}>
                   <Text variant="subhead" weight="600">Fiz curso na Associação Tesourinha</Text>
                   <Text variant="caption" color={colors.textSecondary}>Seu perfil ganha o selo de formado(a).</Text>
@@ -139,7 +154,7 @@ export default function Auth() {
 
         {!!error && (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: spacing.lg, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft }}>
-            <Ionicons name="alert-circle" size={18} color={colors.danger} />
+            <Icon name="alert-circle" size={18} color={colors.danger} />
             <Text variant="footnote" color={colors.danger} style={{ flex: 1 }}>{error}</Text>
           </View>
         )}
@@ -148,7 +163,7 @@ export default function Auth() {
 
         {!isSignup && (
           <View style={{ marginTop: spacing.xl, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, flexDirection: 'row', gap: spacing.sm }}>
-            <Ionicons name="information-circle-outline" size={18} color={colors.textSecondary} />
+            <Icon name="information-circle-outline" size={18} color={colors.textSecondary} />
             <Text variant="footnote" color={colors.textSecondary} style={{ flex: 1 }}>
               Versão de demonstração: qualquer e-mail e senha entram na conta da profissional Ana Paula, com agenda de exemplo.
             </Text>
@@ -156,7 +171,9 @@ export default function Auth() {
         )}
 
         <Text variant="caption" color={colors.textSecondary} align="center" style={{ marginTop: spacing.xxl }}>
-          Ao continuar você concorda com os Termos de Uso e a Política de Privacidade.
+          Ao continuar você concorda com os{' '}
+          <Text variant="caption" color={colors.brand} weight="600" onPress={openTerms}>Termos de Uso</Text> e a{' '}
+          <Text variant="caption" color={colors.brand} weight="600" onPress={openPrivacy}>Política de Privacidade</Text>.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>

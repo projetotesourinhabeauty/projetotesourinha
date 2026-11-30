@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
@@ -6,13 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScissorsMark } from '@/components/logo';
 import { Button, Field, Text } from '@/components/ui';
+import { openPrivacy, openTerms } from '@/lib/account';
 import { haptic } from '@/lib/haptics';
 import { useApp } from '@/store/app-store';
 import { colors, radius, spacing } from '@/theme';
 import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function Auth() {
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; ref?: string }>();
   const [mode, setMode] = useState<'login' | 'signup'>(params.mode === 'login' ? 'login' : 'signup');
   const { signIn, signInWithEmail, signUpWithEmail, remote } = useApp();
   const insets = useSafeAreaInsets();
@@ -20,6 +21,7 @@ export default function Auth() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [ref, setRef] = useState(params.ref ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -38,7 +40,7 @@ export default function Auth() {
     if (remote) {
       void (async () => {
         const res = isSignup
-          ? await signUpWithEmail({ name, email, phone, password })
+          ? await signUpWithEmail({ name, email, phone, password, ref })
           : await signInWithEmail(email, password);
         setLoading(false);
         if (!res.ok) {
@@ -86,7 +88,7 @@ export default function Auth() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <ScissorsMark size={44} />
           <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="close" size={18} color={colors.textSecondary} />
+            <Icon name="close" size={18} color={colors.textSecondary} />
           </Pressable>
         </View>
 
@@ -112,18 +114,19 @@ export default function Auth() {
           <Field label="E-mail" icon="mail-outline" placeholder="voce@email.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
           {isSignup && <Field label="Celular" icon="call-outline" placeholder="(11) 90000-0000" value={phone} onChangeText={setPhone} keyboardType="phone-pad" textContentType="telephoneNumber" />}
           <Field label="Senha" icon="lock-closed-outline" placeholder="Mínimo de 6 caracteres" value={password} onChangeText={setPassword} secureTextEntry textContentType={isSignup ? 'newPassword' : 'password'} />
+          {isSignup && <Field label="Código de convite (opcional)" icon="gift-outline" placeholder="Ex.: A1B2C3" value={ref} onChangeText={setRef} autoCapitalize="characters" autoCorrect={false} />}
         </View>
 
         {!!info && (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: spacing.lg, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface }}>
-            <Ionicons name="mail-outline" size={18} color={colors.brand} />
+            <Icon name="mail-outline" size={18} color={colors.brand} />
             <Text variant="footnote" style={{ flex: 1 }}>{info}</Text>
           </View>
         )}
 
         {!!error && (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: spacing.lg, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft }}>
-            <Ionicons name="alert-circle" size={18} color={colors.danger} />
+            <Icon name="alert-circle" size={18} color={colors.danger} />
             <Text variant="footnote" color={colors.danger} style={{ flex: 1 }}>{error}</Text>
           </View>
         )}
@@ -149,7 +152,9 @@ export default function Auth() {
         </>)}
 
         <Text variant="caption" color={colors.textSecondary} align="center" style={{ marginTop: spacing.xxl }}>
-          Ao continuar você concorda com os Termos de Uso e a Política de Privacidade.
+          Ao continuar você concorda com os{' '}
+          <Text variant="caption" color={colors.brand} weight="600" onPress={openTerms}>Termos de Uso</Text> e a{' '}
+          <Text variant="caption" color={colors.brand} weight="600" onPress={openPrivacy}>Política de Privacidade</Text>.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>

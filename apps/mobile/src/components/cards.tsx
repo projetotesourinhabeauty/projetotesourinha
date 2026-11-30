@@ -1,8 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/icon';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { findProfessional, findService } from '@/data/catalog';
+import { courseCover } from '@/data/imagery';
 import type { Booking, Course, Job, Professional } from '@/data/types';
 import { dayParts, formatDuration, timeAgo } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
@@ -21,7 +23,7 @@ export function ProfessionalRow({ pro, compact }: { pro: Professional; compact?:
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text variant="headline" numberOfLines={1} style={{ flexShrink: 1 }}>{pro.name}</Text>
-          {pro.tesourinhaAlumni && <Ionicons name="ribbon" size={14} color={colors.brand} />}
+          {pro.tesourinhaAlumni && <Icon name="ribbon" size={14} color={colors.brand} />}
         </View>
         <Text variant="footnote" color={colors.textSecondary}>{pro.role}</Text>
         <Rating value={pro.rating} count={pro.reviewsCount} distanceKm={pro.distanceKm} />
@@ -32,7 +34,7 @@ export function ProfessionalRow({ pro, compact }: { pro: Professional; compact?:
           onPress={() => toggleFavorite(pro.id)}
           style={{ padding: 2 }}
           accessibilityLabel={fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}>
-          <Ionicons name={fav ? 'heart' : 'heart-outline'} size={20} color={fav ? colors.brand : colors.textTertiary} />
+          <Icon name={fav ? 'heart' : 'heart-outline'} size={20} color={fav ? colors.brand : colors.textTertiary} />
         </PressableScale>
         <Button title="Agendar" size="sm" full={false} onPress={() => router.push({ pathname: '/book/[id]', params: { id: pro.id } })} />
       </View>
@@ -40,16 +42,16 @@ export function ProfessionalRow({ pro, compact }: { pro: Professional; compact?:
   );
 }
 
-export function CourseRow({ course }: { course: Course }) {
+export function CourseRow({ course, student }: { course: Course; student?: boolean }) {
   const { enrollments } = useApp();
   const enrolled = enrollments.includes(course.id);
   const full = course.seatsTaken >= course.seats;
   return (
     <PressableScale
-      onPress={() => router.push({ pathname: '/courses/[id]', params: { id: course.id } })}
+      onPress={() => router.push({ pathname: student ? '/student/[id]' : '/courses/[id]', params: { id: course.id } })}
       style={{ flexDirection: 'row', gap: spacing.md, backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.xl, alignItems: 'center', ...shadow.card }}>
-      <View style={{ width: 76, height: 76, borderRadius: radius.lg, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={course.icon} size={32} color={colors.brand} />
+      <View style={{ width: 76, height: 76, borderRadius: radius.lg, backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        <Image source={{ uri: courseCover(course, 240, 240) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={200} />
       </View>
       <View style={{ flex: 1, gap: 3 }}>
         <Text variant="headline" numberOfLines={1}>{course.title}</Text>
@@ -59,7 +61,7 @@ export function CourseRow({ course }: { course: Course }) {
           <Badge label={`${course.durationHours}H · ${course.modality.toUpperCase()}`} tone="neutral" />
         </View>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+      <Icon name="chevron-forward" size={18} color={colors.textTertiary} />
     </PressableScale>
   );
 }
@@ -108,7 +110,7 @@ export function BookingCard({ booking, onCancel }: { booking: Booking; onCancel?
             {cancelled ? <Badge label="CANCELADO" tone="danger" /> : booking.status === 'concluido' ? <Badge label="CONCLUÍDO" tone="neutral" /> : <Badge label="CONFIRMADO" tone="success" icon="checkmark" />}
           </View>
         </View>
-        <Avatar name={pro.name} color={pro.avatarColor} size={40} />
+        <Avatar name={pro.name} color={pro.avatarColor} uri={pro.imageUrl} size={40} />
       </View>
       {booking.status === 'confirmado' && onCancel && (
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.separator }}>

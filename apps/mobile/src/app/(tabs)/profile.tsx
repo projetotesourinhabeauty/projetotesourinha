@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/icon';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ScrollView, View } from 'react-native';
@@ -35,7 +35,7 @@ export default function Profile() {
               <Text variant="title3" weight="700">{user?.name}</Text>
               <Text variant="footnote" color={colors.textSecondary}>{user?.email}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+            <Icon name="chevron-forward" size={18} color={colors.textTertiary} />
           </PressableScale>
 
           {/* Números */}
@@ -55,6 +55,8 @@ export default function Profile() {
           <ListGroup>
             <ListRow icon="calendar-outline" title="Meus agendamentos" value={upcoming ? String(upcoming) : undefined} onPress={() => router.push('/(tabs)/bookings')} />
             <ListRow icon="heart-outline" title="Meus favoritos" value={favorites.length ? String(favorites.length) : undefined} onPress={() => router.push('/(tabs)/favorites')} />
+            <ListRow icon="sparkles" title="Tesourinhas" subtitle="Pontos, nível e cupons de desconto" onPress={() => router.push('/points')} />
+            <ListRow icon="bag-handle-outline" title="Pedidos da loja" onPress={() => router.push('/orders')} />
             <ListRow icon="person-outline" title="Meus dados" onPress={() => router.push('/account')} />
           </ListGroup>
 
@@ -65,6 +67,7 @@ export default function Profile() {
           </ListGroup>
 
           <ListGroup title="App">
+            <ListRow icon="mail-unread-outline" title="Avisos" onPress={() => router.push('/notifications')} />
             <ListRow icon="notifications-outline" title="Notificações" onPress={() => router.push('/settings')} />
             <ListRow icon="settings-outline" title="Configurações" onPress={() => router.push('/settings')} />
             <ListRow icon="help-circle-outline" title="Ajuda" onPress={() => router.push('/help')} />
@@ -73,7 +76,7 @@ export default function Profile() {
           {/* Associação */}
           <PressableScale onPress={() => router.push('/association')} scaleTo={0.98} style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center', padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: colors.brandSoftBorder }}>
             <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="heart-outline" size={26} color={colors.brand} />
+              <Icon name="heart-outline" size={26} color={colors.brand} />
             </View>
             <View style={{ flex: 1 }}>
               <Text variant="headline" weight="800">{association.name.toUpperCase()}</Text>
