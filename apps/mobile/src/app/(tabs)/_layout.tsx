@@ -2,6 +2,7 @@ import { Icon } from '@/components/icon';
 import { BlurView } from 'expo-blur';
 import { Redirect, Tabs } from 'expo-router';
 import { Platform, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { IconName } from '@/data/types';
 import { haptic } from '@/lib/haptics';
@@ -21,6 +22,7 @@ export default function TabsLayout() {
   const { user, bookings } = useApp();
   // Tablet e desktop: navegação vira uma barra lateral escura, como no painel admin.
   const { isTablet: side, isDesktop } = useResponsive();
+  const insets = useSafeAreaInsets();
   if (!user) return <Redirect href="/welcome" />;
   const upcoming = bookings.filter((b) => b.status === 'confirmado').length;
 
@@ -31,7 +33,8 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: side ? 'rgba(255,255,255,0.6)' : '#8E8E93',
-        tabBarLabelStyle: { fontSize: side ? 11 : 10, fontWeight: '600' },
+        // lineHeight explícito: sem ele a web corta a parte de baixo das letras (g, p, ç) no rótulo.
+        tabBarLabelStyle: { fontSize: side ? 11 : 10, lineHeight: 14, fontWeight: '600' },
         tabBarPosition: side ? 'left' : 'bottom',
         tabBarVariant: side ? 'material' : 'uikit',
         tabBarLabelPosition: side ? (isDesktop ? 'beside-icon' : 'below-icon') : undefined,
@@ -43,6 +46,8 @@ export default function TabsLayout() {
               borderTopColor: colors.separator,
               backgroundColor: Platform.OS === 'ios' ? 'transparent' : 'rgba(255,255,255,0.98)',
               elevation: 0,
+              // Web/PWA: a barra ganha altura para ícone + rótulo + a área do indicador de início do iPhone.
+              ...(Platform.OS === 'web' ? { height: 60 + insets.bottom, paddingTop: 4 } : null),
             },
         tabBarBackground: () =>
           side ? (
