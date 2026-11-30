@@ -12,6 +12,7 @@ import { haptic } from '@/lib/haptics';
 import { todayKey } from '@/pro/time';
 import { usePro } from '@/store/pro-store';
 import { colors, radius, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function NewAppointment() {
   const params = useLocalSearchParams<{ date?: string }>();
@@ -72,7 +73,7 @@ export default function NewAppointment() {
 
   if (!services.length) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, padding: spacing.xxl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl }}>
+      <View style={{ ...centered(READING_MAX), flex: 1, backgroundColor: colors.background, padding: spacing.xxl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl }}>
         {header}
         <EmptyState icon="cut-outline" title="Cadastre um serviço primeiro" text="Para lançar um atendimento, escolha antes os serviços que você oferece." action="Escolher serviços" onAction={() => { router.back(); router.push('/(tabs)/services'); }} />
       </View>
@@ -82,7 +83,7 @@ export default function NewAppointment() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        contentContainerStyle={{ padding: spacing.xl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.xxl }}
+        contentContainerStyle={{ ...centered(READING_MAX + 160), padding: spacing.xl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.xxl }}
         keyboardShouldPersistTaps="handled">
         {header}
         <Text variant="subhead" color={colors.textSecondary} style={{ marginTop: -spacing.lg }}>

@@ -6,6 +6,7 @@ import { Pressable, ScrollView, ScrollViewProps, StyleSheet, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '@/lib/haptics';
+import { centered } from '@/lib/responsive';
 import { colors, radius, spacing } from '@/theme';
 import { Text } from './ui';
 
@@ -30,21 +31,23 @@ export function ScreenHeader({
   return (
     <View style={{ backgroundColor: colors.black, paddingTop: insets.top + spacing.sm, paddingBottom: spacing.xxl + radius.xxl, paddingHorizontal: spacing.xl }}>
       <StatusBar style="light" />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 }}>
-        {back && <BackButton />}
-        <View style={{ flex: 1 }}>
-          <Text variant={back ? 'title2' : 'largeTitle'} color={colors.white}>
-            {title}
-          </Text>
+      <View style={centered()}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 }}>
+          {back && <BackButton />}
+          <View style={{ flex: 1 }}>
+            <Text variant={back ? 'title2' : 'largeTitle'} color={colors.white}>
+              {title}
+            </Text>
+          </View>
+          {right}
         </View>
-        {right}
+        {subtitle && (
+          <Text variant="subhead" color={colors.textOnDarkSecondary} style={{ marginTop: 2, marginLeft: back ? 48 : 0 }}>
+            {subtitle}
+          </Text>
+        )}
+        {children && <View style={{ marginTop: spacing.lg }}>{children}</View>}
       </View>
-      {subtitle && (
-        <Text variant="subhead" color={colors.textOnDarkSecondary} style={{ marginTop: 2, marginLeft: back ? 48 : 0 }}>
-          {subtitle}
-        </Text>
-      )}
-      {children && <View style={{ marginTop: spacing.lg }}>{children}</View>}
     </View>
   );
 }
@@ -75,7 +78,7 @@ export function Sheet({ children, scroll = true, contentStyle, ...rest }: { chil
       {scroll ? (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[{ padding: spacing.xl, paddingBottom: insets.bottom + 120 }, contentStyle]}
+          contentContainerStyle={[{ padding: spacing.xl, paddingBottom: insets.bottom + 120 }, centered(), contentStyle]}
           keyboardShouldPersistTaps="handled"
           {...rest}>
           {children}
@@ -94,7 +97,11 @@ export function Screen({ children }: { children: ReactNode }) {
 /** Barra de ação fixa no rodapé (CTA principal). */
 export function BottomBar({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  return <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>{children}</View>;
+  return (
+    <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+      <View style={centered()}>{children}</View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({

@@ -15,6 +15,7 @@ import type { IconName } from '@/data/types';
 import { greeting } from '@/lib/format';
 import { useApp } from '@/store/app-store';
 import { colors, gradients, radius, shadow, spacing } from '@/theme';
+import { centered } from '@/lib/responsive';
 
 const QUICK: { icon: IconName; title: string; subtitle: string; href: string }[] = [
   { icon: 'calendar-outline', title: 'Agendar', subtitle: 'serviço', href: '/services' },
@@ -36,30 +37,32 @@ export default function Home() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
         {/* Cabeçalho laranja */}
         <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
-              <Text variant="subhead" color="rgba(255,255,255,0.85)">{greeting()},</Text>
-              <Text variant="title1" color={colors.white}>Olá, {firstName}!</Text>
+          <View style={centered()}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flex: 1 }}>
+                <Text variant="subhead" color="rgba(255,255,255,0.85)">{greeting()},</Text>
+                <Text variant="title1" color={colors.white}>Olá, {firstName}!</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                {user && <NoticeBell app="cliente" />}
+                <PressableScale onPress={() => router.push('/(tabs)/profile')}>
+                  <View style={{ borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 24 }}>
+                    <Avatar name={user?.name ?? 'T B'} color={colors.black} size={44} />
+                  </View>
+                </PressableScale>
+              </View>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              {user && <NoticeBell app="cliente" />}
-              <PressableScale onPress={() => router.push('/(tabs)/profile')}>
-                <View style={{ borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 24 }}>
-                  <Avatar name={user?.name ?? 'T B'} color={colors.black} size={44} />
-                </View>
-              </PressableScale>
-            </View>
-          </View>
-          <Text variant="subhead" color="rgba(255,255,255,0.9)" style={{ marginTop: 2 }}>Beleza que transforma vidas</Text>
+            <Text variant="subhead" color="rgba(255,255,255,0.9)" style={{ marginTop: 2 }}>Beleza que transforma vidas</Text>
 
-          <PressableScale onPress={() => router.push('/(tabs)/explore')} scaleTo={0.98} style={[styles.search, shadow.card]}>
-            <Icon name="search" size={18} color={colors.textSecondary} />
-            <Text variant="callout" color={colors.textTertiary}>Buscar serviços ou profissionais</Text>
-          </PressableScale>
+            <PressableScale onPress={() => router.push('/(tabs)/explore')} scaleTo={0.98} style={[styles.search, shadow.card]}>
+              <Icon name="search" size={18} color={colors.textSecondary} />
+              <Text variant="callout" color={colors.textTertiary}>Buscar serviços ou profissionais</Text>
+            </PressableScale>
+          </View>
         </LinearGradient>
 
         {/* Categorias */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: spacing.xl, gap: spacing.lg, paddingTop: spacing.xl }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={centered()} contentContainerStyle={{ paddingHorizontal: spacing.xl, gap: spacing.lg, paddingTop: spacing.xl }}>
           {categories.map((c) => (
             <PressableScale key={c.id} onPress={() => router.push({ pathname: '/professionals', params: { category: c.id } })} style={{ alignItems: 'center', gap: 8, width: 64 }}>
               <View style={styles.catCircle}>
@@ -70,7 +73,7 @@ export default function Home() {
           ))}
         </ScrollView>
 
-        <View style={{ paddingHorizontal: spacing.xl, gap: spacing.xxl, marginTop: spacing.xl }}>
+        <View style={[centered(), { paddingHorizontal: spacing.xl, gap: spacing.xxl, marginTop: spacing.xl }]}>
           {/* Banner */}
           <PressableScale onPress={() => router.push('/services')} scaleTo={0.98} style={[styles.banner, shadow.floating]}>
             <Image source={{ uri: heroPhotos.homeBanner(900, 560) }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />

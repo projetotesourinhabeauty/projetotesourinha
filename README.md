@@ -85,3 +85,18 @@ Os serviços e profissionais vêm do catálogo do app (`apps/mobile/src/data/cat
 
 Um único projeto, na raiz do repositório (Root Directory `./`, Application Preset **Other**, branch de produção `main`). O `vercel.json` já define o build (`node scripts/build-vercel.mjs`).
 Variáveis de ambiente: `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY` (chave pública; nunca use a `service_role`/`secret`).
+
+## PWA (apps instaláveis)
+
+No build do Vercel (`scripts/build-vercel.mjs`), o passo `scripts/pwa/apply.mjs` transforma `/app`, `/profissional` e `/admin` em PWAs:
+cada um ganha manifest próprio (nome, ícones, cores da marca, escopo), service worker com escopo próprio, página offline,
+meta tags do iOS e o convite “Instalar app” (Android/Chrome com botão; iPhone com a dica de “Adicionar à Tela de Início”).
+O service worker só guarda arquivos do próprio site; login, API e fotos do Supabase vão sempre direto para a rede.
+Ícones em `scripts/pwa/icons`. Um botão do app pode abrir o convite chamando `window.tesourinhaInstall()`.
+
+## Layout responsivo
+
+Os apps do cliente e do profissional usam `src/lib/responsive.ts` (copiado para o app Pro pelo `sync-shared`):
+no celular nada muda; a partir de 768 px a barra de abas vira barra lateral escura e o conteúdo fica centralizado
+(até 960 px; formulários e detalhes até 560–720 px). O painel admin tem menu lateral com fundo escurecido no celular,
+tabelas que rolam de lado, gaveta de edição em formato de folha e alvos de toque maiores.

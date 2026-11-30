@@ -11,6 +11,7 @@ import { findService } from '@/data/catalog';
 import { formatDuration, formatPrice } from '@/lib/format';
 import { usePro } from '@/store/pro-store';
 import { colors, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 /** Prévia do perfil como aparece para o cliente no app Tesourinha Beauty. */
 export default function Preview() {
@@ -24,13 +25,13 @@ export default function Preview() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + spacing.huge }}>
         <View style={{ height: 210 + insets.top, backgroundColor: colors.black }}>
           <LinearGradient colors={['rgba(255,106,19,0.55)', 'rgba(255,106,19,0.05)']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-          <View style={{ position: 'absolute', top: insets.top + spacing.sm, left: spacing.xl, right: spacing.xl, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View style={[centered(), { position: 'absolute', top: insets.top + spacing.sm, left: 0, right: 0, paddingHorizontal: spacing.xl, flexDirection: 'row', alignItems: 'center', gap: spacing.md }]}>
             <BackButton tone="glass" />
             <Badge label="PRÉVIA · VISÃO DO CLIENTE" tone="dark" icon="eye" />
           </View>
         </View>
 
-        <View style={{ paddingHorizontal: spacing.xl, marginTop: -64, gap: spacing.xxl }}>
+        <View style={[centered(READING_MAX + 160), { paddingHorizontal: spacing.xl, marginTop: -64, gap: spacing.xxl }]}>
           <Card style={{ alignItems: 'center', paddingTop: 0 }}>
             <View style={{ marginTop: -48 }}>
               <Avatar name={profile.name} color={profile.avatarColor} uri={profile.avatarUrl} size={96} ring />

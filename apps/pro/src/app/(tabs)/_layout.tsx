@@ -5,6 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import type { IconName } from '@/data/types';
 import { haptic } from '@/lib/haptics';
+import { useResponsive } from '@/lib/responsive';
 import { needsAction } from '@/pro/time';
 import { usePro } from '@/store/pro-store';
 import { colors } from '@/theme';
@@ -19,6 +20,8 @@ const TABS: { name: string; title: string; icon: IconName; iconActive: IconName 
 
 export default function TabsLayout() {
   const { profile, approval, appointments } = usePro();
+  // Tablet e desktop: navegação vira uma barra lateral escura, como no painel admin.
+  const { isTablet: side, isDesktop } = useResponsive();
   if (!profile) return <Redirect href="/welcome" />;
   if (approval !== 'aprovado') return <Redirect href="/pending" />;
   const pending = appointments.filter(needsAction).length;
@@ -29,17 +32,24 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: '#8E8E93',
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
-        tabBarStyle: {
-          position: 'absolute',
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.separator,
-          backgroundColor: Platform.OS === 'ios' ? 'transparent' : 'rgba(255,255,255,0.98)',
-          elevation: 0,
-        },
+        tabBarInactiveTintColor: side ? 'rgba(255,255,255,0.6)' : '#8E8E93',
+        tabBarLabelStyle: { fontSize: side ? 11 : 10, fontWeight: '600' },
+        tabBarPosition: side ? 'left' : 'bottom',
+        tabBarVariant: side ? 'material' : 'uikit',
+        tabBarLabelPosition: side ? (isDesktop ? 'beside-icon' : 'below-icon') : undefined,
+        tabBarStyle: side
+          ? { backgroundColor: colors.black, borderRightWidth: 0, width: isDesktop ? 232 : 96, minWidth: 0, paddingTop: 16 }
+          : {
+              position: 'absolute',
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderTopColor: colors.separator,
+              backgroundColor: Platform.OS === 'ios' ? 'transparent' : 'rgba(255,255,255,0.98)',
+              elevation: 0,
+            },
         tabBarBackground: () =>
-          Platform.OS === 'ios' ? (
+          side ? (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.black }]} />
+          ) : Platform.OS === 'ios' ? (
             <BlurView tint="systemChromeMaterialLight" intensity={100} style={StyleSheet.absoluteFill} />
           ) : (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.96)' }]} />

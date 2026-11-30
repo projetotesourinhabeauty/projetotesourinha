@@ -12,6 +12,7 @@ import { confirm, notify } from '@/lib/confirm';
 import { WEEKDAY_ABBR } from '@/pro/time';
 import { usePro } from '@/store/pro-store';
 import { colors, radius, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function Profile() {
   const insets = useSafeAreaInsets();
@@ -24,12 +25,14 @@ export default function Profile() {
     <View style={{ flex: 1, backgroundColor: colors.black }}>
       <StatusBar style="light" />
       <ScrollView showsVerticalScrollIndicator={false} style={{ backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
-        <View style={{ backgroundColor: colors.black, paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.xl, paddingBottom: spacing.huge + spacing.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Logo size="sm" layout="inline" tagline={false} />
-          <Badge label="PRO" tone="brand" />
+        <View style={{ backgroundColor: colors.black, paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.xl, paddingBottom: spacing.huge + spacing.xl }}>
+          <View style={[centered(READING_MAX + 160), { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+            <Logo size="sm" layout="inline" tagline={false} />
+            <Badge label="PRO" tone="brand" />
+          </View>
         </View>
 
-        <View style={{ marginTop: -spacing.huge, paddingHorizontal: spacing.xl, gap: spacing.xxl }}>
+        <View style={[centered(READING_MAX + 160), { marginTop: -spacing.huge, paddingHorizontal: spacing.xl, gap: spacing.xxl }]}>
           <PressableScale onPress={() => router.push('/edit-profile')} scaleTo={0.98} style={{ backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
             <Avatar name={profile.name} color={profile.avatarColor} uri={profile.avatarUrl} size={60} />
             <View style={{ flex: 1 }}>

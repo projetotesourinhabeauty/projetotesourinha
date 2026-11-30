@@ -10,6 +10,7 @@ import { association } from '@/data/catalog';
 import { confirm } from '@/lib/confirm';
 import { useApp } from '@/store/app-store';
 import { colors, radius, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function Profile() {
   const insets = useSafeAreaInsets();
@@ -21,10 +22,12 @@ export default function Profile() {
       <StatusBar style="light" />
       <ScrollView showsVerticalScrollIndicator={false} style={{ backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
         <View style={{ backgroundColor: colors.black, paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.xl, paddingBottom: spacing.huge + spacing.xl }}>
-          <Logo size="sm" layout="inline" />
+          <View style={centered(READING_MAX + 160)}>
+            <Logo size="sm" layout="inline" />
+          </View>
         </View>
 
-        <View style={{ marginTop: -spacing.huge, paddingHorizontal: spacing.xl, gap: spacing.xxl }}>
+        <View style={[centered(READING_MAX + 160), { marginTop: -spacing.huge, paddingHorizontal: spacing.xl, gap: spacing.xxl }]}>
           {/* Cartão do usuário */}
           <PressableScale onPress={() => router.push('/account')} scaleTo={0.98} style={{ backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
             <Avatar name={user?.name ?? ''} size={60} />

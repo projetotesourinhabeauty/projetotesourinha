@@ -431,7 +431,7 @@ export function EmptyState({ icon, title, text, action, onAction }: { icon: Icon
       <IconTile icon={icon} size={72} />
       <Text variant="title3" weight="700" align="center" style={{ marginTop: spacing.sm }}>{title}</Text>
       <Text variant="subhead" color={colors.textSecondary} align="center">{text}</Text>
-      {action && <Button title={action} onPress={onAction} full={false} size="md" style={{ marginTop: spacing.sm }} />}
+      {action && <Button title={action} onPress={onAction} full={false} size="md" style={{ marginTop: spacing.sm, alignSelf: 'center' }} />}
     </View>
   );
 }
