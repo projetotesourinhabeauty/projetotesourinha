@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '@/components/logo';
 import { Button, Text } from '@/components/ui';
 import { colors, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 const PILLARS = ['Beleza', 'Educação', 'Oportunidade', 'Impacto Social'];
 
@@ -35,7 +36,7 @@ export default function Welcome() {
       />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.9)']} start={{ x: 0, y: 0.45 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
 
-      <Animated.View style={{ flex: 1, opacity: fade, transform: [{ translateY: rise }], paddingTop: insets.top + spacing.huge, paddingHorizontal: spacing.xxl }}>
+      <Animated.View style={{ ...centered(READING_MAX), flex: 1, opacity: fade, transform: [{ translateY: rise }], paddingTop: insets.top + spacing.huge, paddingHorizontal: spacing.xxl }}>
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <Logo />
           <View style={{ marginTop: spacing.huge, alignItems: 'center', gap: 4 }}>

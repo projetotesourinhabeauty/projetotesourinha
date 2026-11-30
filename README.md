@@ -80,3 +80,18 @@ npm run dev             # http://localhost:5173
 ```
 
 Os serviços e profissionais vêm do catálogo do app (`apps/mobile/src/data/catalog.ts`); os cursos e contatos ficam em `apps/landing/src/content.ts`. A página usa a skill **scroll-craft** (instalada em `.claude/skills/scroll-craft`); o motor fica em `apps/landing/public/vendor` e não é editado. O plano da página está em `apps/landing/BRIEF.md`.
+
+## PWA (apps instaláveis)
+
+No build do Vercel (`scripts/build-vercel.mjs`), o passo `scripts/pwa/apply.mjs` transforma `/app`, `/profissional` e `/admin` em PWAs:
+cada um ganha manifest próprio (nome, ícones, cores da marca, escopo), service worker com escopo próprio, página offline,
+meta tags do iOS e o convite “Instalar app” (Android/Chrome com botão; iPhone com a dica de “Adicionar à Tela de Início”).
+O service worker só guarda arquivos do próprio site; login, API e fotos do Supabase vão sempre direto para a rede.
+Ícones em `scripts/pwa/icons`. Um botão do app pode abrir o convite chamando `window.tesourinhaInstall()`.
+
+## Layout responsivo
+
+Os apps do cliente e do profissional usam `src/lib/responsive.ts` (copiado para o app Pro pelo `sync-shared`):
+no celular nada muda; a partir de 768 px a barra de abas vira barra lateral escura e o conteúdo fica centralizado
+(até 960 px; formulários e detalhes até 560–720 px). O painel admin tem menu lateral com fundo escurecido no celular,
+tabelas que rolam de lado, gaveta de edição em formato de folha e alvos de toque maiores.

@@ -11,6 +11,7 @@ import { findProfessional, services } from '@/data/catalog';
 import { formatDayShort, formatDuration, formatPrice } from '@/lib/format';
 import { useApp } from '@/store/app-store';
 import { colors, radius, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function ProfessionalDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -28,7 +29,7 @@ export default function ProfessionalDetail() {
         {/* Capa */}
         <View style={{ height: 230 + insets.top, backgroundColor: colors.black }}>
           <LinearGradient colors={['rgba(255,106,19,0.55)', 'rgba(255,106,19,0.05)']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-          <View style={{ position: 'absolute', top: insets.top + spacing.sm, left: spacing.xl, right: spacing.xl, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={[centered(), { position: 'absolute', top: insets.top + spacing.sm, left: 0, right: 0, paddingHorizontal: spacing.xl, flexDirection: 'row', justifyContent: 'space-between' }]}>
             <BackButton tone="glass" />
             <PressableScale hapticStyle="selection" onPress={() => toggleFavorite(pro.id)} style={styles.roundBtn} accessibilityLabel="Favoritar">
               <Ionicons name={fav ? 'heart' : 'heart-outline'} size={20} color={fav ? colors.brand : colors.white} />
@@ -36,7 +37,7 @@ export default function ProfessionalDetail() {
           </View>
         </View>
 
-        <View style={{ paddingHorizontal: spacing.xl, marginTop: -64, gap: spacing.xxl }}>
+        <View style={[centered(READING_MAX + 160), { paddingHorizontal: spacing.xl, marginTop: -64, gap: spacing.xxl }]}>
           <Card style={{ alignItems: 'center', paddingTop: 0 }}>
             <View style={{ marginTop: -48 }}>
               <Avatar name={pro.name} color={pro.avatarColor} uri={pro.imageUrl} size={96} ring />

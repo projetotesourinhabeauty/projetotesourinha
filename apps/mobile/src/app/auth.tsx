@@ -9,6 +9,7 @@ import { Button, Field, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { useApp } from '@/store/app-store';
 import { colors, radius, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function Auth() {
   const params = useLocalSearchParams<{ mode?: string }>();
@@ -81,7 +82,7 @@ export default function Auth() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: spacing.xxl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xxl }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ ...centered(READING_MAX), padding: spacing.xxl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xxl }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <ScissorsMark size={44} />
           <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>

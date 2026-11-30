@@ -12,6 +12,7 @@ const shared = [
   'lib/format.ts',
   'lib/haptics.ts',
   'lib/confirm.ts',
+  'lib/responsive.ts',
   'data/catalog.ts',
   'data/types.ts',
   'components/ui.tsx',

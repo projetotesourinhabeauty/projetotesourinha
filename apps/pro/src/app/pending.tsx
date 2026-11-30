@@ -10,6 +10,7 @@ import { confirm } from '@/lib/confirm';
 import { haptic } from '@/lib/haptics';
 import { usePro } from '@/store/pro-store';
 import { colors, radius, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function Pending() {
   const insets = useSafeAreaInsets();
@@ -26,7 +27,7 @@ export default function Pending() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.black }}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + spacing.xxl, paddingHorizontal: spacing.xl, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.xxl }}>
+      <ScrollView contentContainerStyle={{ ...centered(READING_MAX), paddingTop: insets.top + spacing.xxl, paddingHorizontal: spacing.xl, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.xxl }}>
         <Logo size="sm" layout="inline" tagline={false} />
 
         <View style={{ alignItems: 'center', gap: spacing.md, marginTop: spacing.lg }}>

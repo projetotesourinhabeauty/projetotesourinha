@@ -15,6 +15,7 @@ import { addDays, endTime, needsAction, nowMin, todayKey, toMin } from '@/pro/ti
 import { done, inRange, startOfWeek, total } from '@/pro/stats';
 import { dayAppointments, usePro } from '@/store/pro-store';
 import { colors, gradients, radius, shadow, spacing } from '@/theme';
+import { centered } from '@/lib/responsive';
 
 const QUICK: { icon: IconName; title: string; href: string }[] = [
   { icon: 'add-circle-outline', title: 'Novo encaixe', href: '/new-appointment' },
@@ -48,27 +49,29 @@ export default function Today() {
       <StatusBar style="light" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
         <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
-              <Text variant="subhead" color="rgba(255,255,255,0.85)">{greeting()},</Text>
-              <Text variant="title1" color={colors.white}>{firstName}!</Text>
-            </View>
-            <PressableScale onPress={() => router.push('/(tabs)/profile')}>
-              <View style={{ borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 24 }}>
-                <Avatar name={profile?.name ?? 'T P'} color={colors.black} size={44} />
+          <View style={centered()}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flex: 1 }}>
+                <Text variant="subhead" color="rgba(255,255,255,0.85)">{greeting()},</Text>
+                <Text variant="title1" color={colors.white}>{firstName}!</Text>
               </View>
-            </PressableScale>
-          </View>
-          <Text variant="subhead" color="rgba(255,255,255,0.9)" style={{ marginTop: 2 }}>{formatDayLong(today)}</Text>
+              <PressableScale onPress={() => router.push('/(tabs)/profile')}>
+                <View style={{ borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 24 }}>
+                  <Avatar name={profile?.name ?? 'T P'} color={colors.black} size={44} />
+                </View>
+              </PressableScale>
+            </View>
+            <Text variant="subhead" color="rgba(255,255,255,0.9)" style={{ marginTop: 2 }}>{formatDayLong(today)}</Text>
 
-          <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
-            <StatTile tone="glass" icon="people" value={`${remaining}/${active.length}`} label="a atender hoje" />
-            <StatTile tone="glass" icon="cash" value={formatMoneyShort(expectedToday)} label="previsto hoje" />
-            <StatTile tone="glass" icon="trending-up" value={formatMoneyShort(weekEarned)} label="recebido na semana" />
+            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
+              <StatTile tone="glass" icon="people" value={`${remaining}/${active.length}`} label="a atender hoje" />
+              <StatTile tone="glass" icon="cash" value={formatMoneyShort(expectedToday)} label="previsto hoje" />
+              <StatTile tone="glass" icon="trending-up" value={formatMoneyShort(weekEarned)} label="recebido na semana" />
+            </View>
           </View>
         </LinearGradient>
 
-        <View style={{ paddingHorizontal: spacing.xl, gap: spacing.xxl, marginTop: spacing.xl }}>
+        <View style={[centered(), { paddingHorizontal: spacing.xl, gap: spacing.xxl, marginTop: spacing.xl }]}>
           {services.length === 0 && (
             <PressableScale onPress={() => router.push('/(tabs)/services')} scaleTo={0.98} style={styles.setup}>
               <IconTile icon="sparkles" tone="brand" size={46} />

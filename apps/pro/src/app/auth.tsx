@@ -12,6 +12,7 @@ import type { CategoryId } from '@/data/types';
 import { haptic } from '@/lib/haptics';
 import { usePro } from '@/store/pro-store';
 import { colors, radius, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 const AVATAR_COLORS = ['#FF8A3D', '#E5560A', '#3A3A3C', '#1C1C1E', '#C2410C'];
 
@@ -81,7 +82,7 @@ export default function Auth() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        contentContainerStyle={{ padding: spacing.xxl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xxl }}
+        contentContainerStyle={{ ...centered(READING_MAX), padding: spacing.xxl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xxl }}
         keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <ScissorsMark size={44} />

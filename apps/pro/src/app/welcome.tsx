@@ -10,6 +10,7 @@ import { Logo } from '@/components/logo';
 import { Badge, Button, Text } from '@/components/ui';
 import type { IconName } from '@/data/types';
 import { colors, radius, spacing } from '@/theme';
+import { centered, READING_MAX } from '@/lib/responsive';
 
 const BENEFITS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'calendar', title: 'Agenda organizada', text: 'Clientes do app e encaixes num lugar só.' },
@@ -39,7 +40,7 @@ export default function Welcome() {
         style={StyleSheet.absoluteFill}
       />
 
-      <Animated.View style={{ flex: 1, opacity: fade, transform: [{ translateY: rise }], paddingTop: insets.top + spacing.xxxl, paddingHorizontal: spacing.xxl }}>
+      <Animated.View style={{ ...centered(READING_MAX), flex: 1, opacity: fade, transform: [{ translateY: rise }], paddingTop: insets.top + spacing.xxxl, paddingHorizontal: spacing.xxl }}>
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <View style={{ alignItems: 'center' }}>
             <Logo size="md" tagline={false} />

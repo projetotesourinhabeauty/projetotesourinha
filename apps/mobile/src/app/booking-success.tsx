@@ -9,6 +9,7 @@ import { findProfessional, findService } from '@/data/catalog';
 import { formatDayLong, formatDuration, formatPrice } from '@/lib/format';
 import { useApp } from '@/store/app-store';
 import { colors, spacing } from '@/theme';
+import { READING_MAX } from '@/lib/responsive';
 
 export default function BookingSuccess() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -33,7 +34,7 @@ export default function BookingSuccess() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top + spacing.huge, paddingHorizontal: spacing.xxl, paddingBottom: insets.bottom + spacing.xl }}>
+    <View style={{ flex: 1, width: '100%', maxWidth: READING_MAX, alignSelf: 'center', backgroundColor: colors.background, paddingTop: insets.top + spacing.huge, paddingHorizontal: spacing.xxl, paddingBottom: insets.bottom + spacing.xl }}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg }}>
         <Animated.View style={{ transform: [{ scale }], width: 112, height: 112, borderRadius: 56, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="checkmark" size={64} color={colors.white} />

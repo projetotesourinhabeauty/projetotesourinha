@@ -31,10 +31,11 @@ export default function Layout() {
           <ScissorsMark size={26} />
           <strong>Tesourinha</strong>
         </div>
-        <button className="btn icon dark" onClick={() => setOpen((o) => !o)} aria-label="Menu">
+        <button className="btn icon dark" onClick={() => setOpen((o) => !o)} aria-label="Menu" aria-expanded={open}>
           <Menu size={18} />
         </button>
       </div>
+      {open && <div className="sidebar-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />}
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <Brand />
         <nav className="nav">

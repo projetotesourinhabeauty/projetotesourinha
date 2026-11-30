@@ -3,9 +3,12 @@
 //   /app           -> app do cliente (apps/mobile)
 //   /profissional  -> app do profissional (apps/pro)
 //   /admin         -> painel administrativo (apps/admin)
+// Cada app sai como PWA instalável (scripts/pwa).
 import { execSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+
+import { applyPwa } from './pwa/apply.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dir = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
@@ -47,5 +50,8 @@ const admin = dir('apps/admin')
 install(admin)
 run('npm run build', admin, { VITE_BASE: '/admin/' })
 cpSync(`${admin}/dist`, `${out}/admin`, { recursive: true })
+
+// 4) PWA: manifest, ícones, service worker e página offline de cada app
+applyPwa(out, process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 8) || Date.now().toString(36))
 
 console.log('\nSite montado em dist/ (/, /app, /profissional, /admin)')
