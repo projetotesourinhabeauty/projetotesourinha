@@ -12,6 +12,7 @@ import {
   listClasses,
   listMaterials,
   listStudents,
+  materialLink,
   removeClass,
   removeMaterial,
   setPresence,
@@ -250,6 +251,21 @@ function MaterialsTab({ courseId, materials, onAdd, onRemove }: {
   const [url, setUrl] = useState('')
   const [kind, setKind] = useState<AdminMaterial['kind']>('link')
   const [busy, setBusy] = useState(false)
+  const toast = useToast()
+
+  // A aba abre na hora (senão o navegador bloqueia o pop-up) e recebe o link temporário em seguida.
+  const openMaterial = (link: string) => {
+    const win = window.open('', '_blank')
+    materialLink(link)
+      .then((signed) => {
+        if (win) win.location.href = signed
+        else window.open(signed, '_blank', 'noopener')
+      })
+      .catch(() => {
+        win?.close()
+        toast('Não foi possível abrir o material.')
+      })
+  }
   const [err, setErr] = useState('')
   const file = useRef<HTMLInputElement>(null)
 
@@ -307,7 +323,7 @@ function MaterialsTab({ courseId, materials, onAdd, onRemove }: {
               <div className="t">{m.title}</div>
               <div className="s" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.url}</div>
             </div>
-            <a className="btn sm ghost" href={m.url} target="_blank" rel="noreferrer" aria-label="Abrir"><ExternalLink size={13} /></a>
+            <button className="btn sm ghost" aria-label="Abrir" onClick={() => openMaterial(m.url)}><ExternalLink size={13} /></button>
             <button className="btn sm ghost danger" aria-label="Remover material" onClick={() => confirm(`Remover "${m.title}"?`) && onRemove(m.id)}><Trash2 size={13} /></button>
           </div>
         ))

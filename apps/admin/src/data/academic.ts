@@ -123,7 +123,19 @@ export async function removeMaterial(id: string): Promise<void> {
   fail((await sb().from('course_materials').delete().eq('id', id)).error)
 }
 
-/** Envia uma apostila em PDF (até 30 MB) e devolve a URL pública. */
+/**
+ * O bucket "materiais" é privado (migração 0017). Para abrir uma apostila enviada pelo painel,
+ * gera um link temporário de 1 hora. Links externos e o modo demonstração abrem como estão.
+ */
+export async function materialLink(url: string): Promise<string> {
+  const match = url.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/materiais\/([^?#]+)/)
+  if (!supabase || !match) return url
+  const { data, error } = await sb().storage.from('materiais').createSignedUrl(decodeURIComponent(match[1] ?? ''), 60 * 60)
+  fail(error)
+  return data!.signedUrl
+}
+
+/** Envia uma apostila em PDF (até 30 MB) e devolve a URL do arquivo (aberta depois por materialLink). */
 export async function uploadPdf(file: File): Promise<string> {
   if (file.type !== 'application/pdf') throw new Error('Envie um arquivo PDF.')
   if (file.size > 30 * 1024 * 1024) throw new Error('O PDF passa de 30 MB.')
