@@ -70,7 +70,7 @@ Em **New project**:
 
 ## 4. Estrutura do banco
 
-1. Abra `supabase/setup-completo.sql`. Ele já inclui as migrações 0001 a 0017, com as correções de segurança.
+1. Abra `supabase/setup-completo.sql`. Ele já inclui as migrações 0001 a 0018, com as correções de segurança.
 2. Troque o único `nwykuwvtmvwlycizojom` do arquivo pelo `NOVOREF`. É a URL que o gatilho de push usa para chamar a função `enviar-push`.
 3. Cole tudo no **SQL Editor** do projeto novo e clique em **Run**.
 4. Em **Integrations > Cron**, confira se a tarefa `lembretes-agendamento` aparece, rodando a cada 10 minutos.
