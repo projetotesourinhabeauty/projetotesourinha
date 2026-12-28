@@ -3,10 +3,11 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { moneyNote } from '@/data/booking-payment';
 import { findProfessional, findService } from '@/data/catalog';
 import { courseCover } from '@/data/imagery';
 import type { Booking, Course, Job, Professional } from '@/data/types';
-import { dayParts, formatDuration, timeAgo } from '@/lib/format';
+import { dayParts, formatDuration, formatPrice, timeAgo } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { useApp } from '@/store/app-store';
 import { colors, radius, shadow, spacing } from '@/theme';
@@ -104,7 +105,10 @@ export function BookingCard({ booking, onCancel, onPay, paying }: { booking: Boo
   const online = booking.paymentMethod === 'mercadopago';
   const paid = online && booking.paymentStatus === 'aprovado';
   const canPay = online && !cancelled && booking.status === 'confirmado' && (booking.paymentStatus === 'pendente' || booking.paymentStatus === 'recusado');
-  const pay = online && !cancelled ? PAY_BADGE[booking.paymentStatus ?? 'pendente'] : null;
+  const pay = online && (!cancelled || paid || booking.paymentStatus === 'estornado')
+    ? paid && booking.paymentPlan === 'sinal' ? { label: 'SINAL PAGO', tone: 'success' as const } : PAY_BADGE[booking.paymentStatus ?? 'pendente']
+    : null;
+  const note = moneyNote(booking);
   return (
     <View style={{ backgroundColor: colors.surface, borderRadius: radius.xl, overflow: 'hidden', ...shadow.card, opacity: cancelled ? 0.6 : 1 }}>
       <View style={{ flexDirection: 'row', padding: spacing.lg, gap: spacing.lg, alignItems: 'center' }}>
@@ -118,7 +122,7 @@ export function BookingCard({ booking, onCancel, onPay, paying }: { booking: Boo
           <Text variant="footnote" color={colors.textSecondary}>com {pro.name} · {formatDuration(service.durationMin)}</Text>
           <Text variant="footnote" color={colors.textSecondary} style={{ textTransform: 'capitalize' }}>{weekday} · {pro.neighborhood}</Text>
           <View style={{ marginTop: 4, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {cancelled ? <Badge label="CANCELADO" tone="danger" /> : booking.status === 'concluido' ? <Badge label="CONCLUÍDO" tone="neutral" /> : <Badge label="CONFIRMADO" tone="success" icon="checkmark" />}
+            {cancelled ? <Badge label={booking.noShow ? 'FALTA' : 'CANCELADO'} tone="danger" /> : booking.status === 'concluido' ? <Badge label="CONCLUÍDO" tone="neutral" /> : <Badge label="CONFIRMADO" tone="success" icon="checkmark" />}
             {pay && <Badge label={pay.label} tone={pay.tone} />}
           </View>
         </View>
@@ -127,7 +131,13 @@ export function BookingCard({ booking, onCancel, onPay, paying }: { booking: Boo
       {canPay && onPay && (
         <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }}>
           <Button
-            title={booking.paymentStatus === 'recusado' ? 'Tentar pagar de novo' : 'Pagar agora · Pix ou cartão'}
+            title={
+              booking.paymentStatus === 'recusado'
+                ? 'Tentar pagar de novo'
+                : booking.paymentPlan === 'sinal' && booking.chargeAmount
+                  ? `Pagar sinal · ${formatPrice(booking.chargeAmount)}`
+                  : 'Pagar agora · Pix ou cartão'
+            }
             icon="wallet-outline"
             size="md"
             loading={paying}
@@ -135,19 +145,24 @@ export function BookingCard({ booking, onCancel, onPay, paying }: { booking: Boo
           />
         </View>
       )}
-      {booking.status === 'confirmado' && paid && (
-        <View style={{ borderTopWidth: 1, borderTopColor: colors.separator, padding: spacing.md }}>
-          <Text variant="footnote" color={colors.textSecondary} align="center">Já pago pelo app. Para remarcar ou cancelar, fale com o profissional.</Text>
+      {note && (
+        <View style={{ borderTopWidth: 1, borderTopColor: colors.separator, paddingHorizontal: spacing.lg, paddingVertical: spacing.md }}>
+          <Text variant="footnote" color={colors.textSecondary}>{note}</Text>
         </View>
       )}
-      {booking.status === 'confirmado' && !paid && onCancel && (
+      {booking.status === 'confirmado' && onCancel && (
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.separator }}>
-          <PressableScale
-            style={{ flex: 1, paddingVertical: 12, alignItems: 'center' }}
-            onPress={() => router.push({ pathname: '/book/[id]', params: { id: pro.id, serviceId: service.id, reschedule: booking.id } })}>
-            <Text variant="subhead" weight="600" color={colors.text}>Remarcar</Text>
-          </PressableScale>
-          <View style={{ width: 1, backgroundColor: colors.separator }} />
+          {/* Horário pago pelo app não é remarcado aqui: cancelar devolve o valor pela regra de prazo. */}
+          {!paid && (
+            <>
+              <PressableScale
+                style={{ flex: 1, paddingVertical: 12, alignItems: 'center' }}
+                onPress={() => router.push({ pathname: '/book/[id]', params: { id: pro.id, serviceId: service.id, reschedule: booking.id } })}>
+                <Text variant="subhead" weight="600" color={colors.text}>Remarcar</Text>
+              </PressableScale>
+              <View style={{ width: 1, backgroundColor: colors.separator }} />
+            </>
+          )}
           <PressableScale
             style={{ flex: 1, paddingVertical: 12, alignItems: 'center' }}
             onPress={() => {

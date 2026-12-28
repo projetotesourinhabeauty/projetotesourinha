@@ -3,7 +3,7 @@
 // referência e valor antes de atualizar o banco.
 //
 //  * Agendamento (?booking=<id>): consulta com o token do profissional e chama
-//    mp_booking_payment_update (migração 0020).
+//    mp_booking_payment_update (migrações 0020 e 0021: confere o valor cobrado, sinal ou total).
 //  * Pedido da loja: consulta com o token da plataforma e chama mp_payment_update (migração 0016).
 import { mpGet, platform, proToken, service } from '../_shared/mp.ts';
 

@@ -25,6 +25,15 @@ export interface Appointment {
   /** Pago no local ou pelo app (Mercado Pago, direto na conta do profissional). */
   paymentMethod?: 'local' | 'mercadopago';
   paymentStatus?: 'pendente' | 'aprovado' | 'recusado' | 'estornado';
+  /** Pelo app: só o sinal ou o total (migração 0021). */
+  paymentPlan?: 'sinal' | 'total';
+  paidAmount?: number;
+  /** Fica com o profissional em cancelamento tardio do cliente ou falta. */
+  depositAmount?: number;
+  freeCancelUntil?: string;
+  retainedAmount?: number;
+  refundAmount?: number;
+  refundStatus?: 'pendente' | 'feito' | 'falhou';
 }
 
 /** Serviço do catálogo que o profissional oferece, com preço e duração próprios. */

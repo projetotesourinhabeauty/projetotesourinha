@@ -76,6 +76,13 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
       commissionAmount: b.commission_amount == null ? null : Number(b.commission_amount),
       paymentMethod: b.payment_method === 'mercadopago' ? 'mercadopago' : 'local',
       paymentStatus: b.payment_status ?? 'pendente',
+      paymentPlan: b.payment_plan ?? undefined,
+      paidAmount: b.paid_amount == null ? undefined : Number(b.paid_amount),
+      depositAmount: b.deposit_amount == null ? undefined : Number(b.deposit_amount),
+      freeCancelUntil: b.free_cancel_until ?? undefined,
+      retainedAmount: b.retained_amount == null ? undefined : Number(b.retained_amount),
+      refundAmount: b.refund_amount == null ? undefined : Number(b.refund_amount),
+      refundStatus: b.refund_status ?? undefined,
     };
   });
 

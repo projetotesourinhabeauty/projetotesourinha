@@ -154,6 +154,8 @@ export function fromStartsAt(iso: string): { date: string; time: string } {
   return { date: s.slice(0, 10), time: s.slice(11, 16) };
 }
 
+const num = (v: unknown) => (v == null ? undefined : Number(v));
+
 export const toBooking = (r: Row): Booking => {
   const { date, time } = fromStartsAt(r.starts_at);
   const status: BookingStatus = r.status === 'cancelado' || r.status === 'nao_compareceu' ? 'cancelado' : r.status === 'concluido' ? 'concluido' : 'confirmado';
@@ -169,6 +171,16 @@ export const toBooking = (r: Row): Booking => {
     price: r.price == null ? undefined : Number(r.price),
     paymentMethod: r.payment_method === 'mercadopago' ? 'mercadopago' : 'local',
     paymentStatus: r.payment_status ?? 'pendente',
+    paymentPlan: r.payment_plan ?? undefined,
+    chargeAmount: num(r.charge_amount),
+    depositAmount: num(r.deposit_amount),
+    paidAmount: num(r.paid_amount),
+    freeCancelUntil: r.free_cancel_until ?? undefined,
+    noShow: r.status === 'nao_compareceu' || undefined,
+    cancelledBy: r.cancelled_by ?? undefined,
+    retainedAmount: num(r.retained_amount),
+    refundAmount: num(r.refund_amount),
+    refundStatus: r.refund_status ?? undefined,
   };
 };
 

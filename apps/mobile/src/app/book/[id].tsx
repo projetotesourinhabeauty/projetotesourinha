@@ -8,7 +8,7 @@ import { BottomBar, Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Avatar, Button, Card, PressableScale, Rating, Text } from '@/components/ui';
 import { getPaymentOptions, payBooking, type PaymentOptions } from '@/data/booking-payment';
 import { findProfessional, findService, services } from '@/data/catalog';
-import type { PaymentMethod } from '@/data/types';
+import type { PaymentMethod, PaymentPlan } from '@/data/types';
 import { formatDayLong, formatDuration, formatPrice } from '@/lib/format';
 import { weekdayOf } from '@/data/mappers';
 import { haptic } from '@/lib/haptics';
@@ -39,7 +39,7 @@ export default function Book() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [payOpts, setPayOpts] = useState<PaymentOptions | null>(null);
-  const [choice, setChoice] = useState<PaymentMethod>('mercadopago');
+  const [choice, setChoice] = useState<PayChoice | null>(null);
   const proId = pro?.id;
 
   // Formas de pagamento deste profissional (pelo app só se ele conectou o Mercado Pago).
@@ -73,13 +73,28 @@ export default function Book() {
   };
 
   const online = !!payOpts?.online;
-  const method: PaymentMethod = !online ? 'local' : !payOpts?.payLocal ? 'mercadopago' : choice;
+  const mode = payOpts?.prepayMode ?? 'nenhum';
+  // Opções que este profissional aceita (o banco confere de novo na reserva).
+  const allowed: PayChoice[] = !online
+    ? ['local']
+    : mode === 'sinal'
+      ? ['sinal', 'total']
+      : mode === 'total'
+        ? ['total']
+        : payOpts?.payLocal
+          ? ['total', 'local']
+          : ['total'];
+  const picked: PayChoice = choice && allowed.includes(choice) ? choice : allowed[0];
+  const method: PaymentMethod = picked === 'local' ? 'local' : 'mercadopago';
+  const plan: PaymentPlan = picked === 'sinal' ? 'sinal' : 'total';
+  const pct = Math.round(payOpts?.depositPercent ?? 0);
+  const hours = payOpts?.freeCancelHours ?? 24;
 
   const confirmBooking = async () => {
     if (!service || !day || !time || saving) return;
     setSaving(true);
     setError('');
-    const res = await createBooking({ professionalId: pro.id, serviceId: service.id, date: day, time, paymentMethod: method });
+    const res = await createBooking({ professionalId: pro.id, serviceId: service.id, date: day, time, paymentMethod: method, paymentPlan: plan });
     if (!res.ok) {
       haptic.warning();
       setError(res.error);
@@ -145,17 +160,35 @@ export default function Book() {
           <View>
             <Text variant="headline" style={{ marginBottom: spacing.md }}>Pagamento</Text>
             <View style={{ gap: spacing.sm }}>
+              {allowed.includes('sinal') && (
+                <PayOption
+                  icon="wallet-outline"
+                  title={`Pagar o sinal agora (${pct}%)`}
+                  text="Pix ou cartão, pelo Mercado Pago. O restante você paga no local."
+                  active={picked === 'sinal'}
+                  onPress={() => setChoice('sinal')}
+                />
+              )}
               <PayOption
                 icon="wallet-outline"
-                title="Pagar agora pelo app"
-                text="Pix ou cartão, pelo Mercado Pago. Seu horário fica garantido."
-                active={method === 'mercadopago'}
-                onPress={() => setChoice('mercadopago')}
+                title={mode === 'sinal' ? 'Pagar tudo agora' : 'Pagar agora pelo app'}
+                text={mode === 'total' ? 'Este profissional pede o pagamento na reserva. Pix ou cartão, pelo Mercado Pago.' : 'Pix ou cartão, pelo Mercado Pago. Seu horário fica garantido.'}
+                active={picked === 'total'}
+                onPress={() => setChoice('total')}
               />
-              {payOpts?.payLocal && (
-                <PayOption icon="cash-outline" title="Pagar no local" text="Direto com o profissional, no dia do atendimento." active={method === 'local'} onPress={() => setChoice('local')} />
+              {allowed.includes('local') && (
+                <PayOption icon="cash-outline" title="Pagar no local" text="Direto com o profissional, no dia do atendimento." active={picked === 'local'} onPress={() => setChoice('local')} />
               )}
             </View>
+            {method === 'mercadopago' && (
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surfaceMuted }}>
+                <Icon name="information-circle-outline" size={18} color={colors.textSecondary} />
+                <Text variant="footnote" color={colors.textSecondary} style={{ flex: 1 }}>
+                  {hours > 0 ? `Cancelamento grátis até ${hours} h antes do horário, com devolução total. ` : ''}
+                  {`Depois disso, ou se faltar, o sinal (${pct}% do valor) fica com o profissional e o resto é devolvido automaticamente. Se o profissional cancelar, você recebe tudo de volta.`}
+                </Text>
+              </View>
+            )}
           </View>
         )}
 
@@ -217,6 +250,8 @@ export default function Book() {
     </Screen>
   );
 }
+
+type PayChoice = 'sinal' | 'total' | 'local';
 
 function PayOption({ icon, title, text, active, onPress }: { icon: 'wallet-outline' | 'cash-outline'; title: string; text: string; active: boolean; onPress: () => void }) {
   return (

@@ -107,10 +107,27 @@ export interface Booking {
   /** Como o cliente paga: no local ou pelo app (Mercado Pago). */
   paymentMethod?: PaymentMethod;
   paymentStatus?: PaymentStatus;
+  /** Pelo app: só o sinal ou o valor total (decidido na reserva, migração 0021). */
+  paymentPlan?: PaymentPlan;
+  /** Valor cobrado pelo app na reserva (sinal ou total). */
+  chargeAmount?: number;
+  /** Quanto fica com o profissional em cancelamento tardio ou falta. */
+  depositAmount?: number;
+  paidAmount?: number;
+  /** Até quando o cliente cancela sem perder nada (ISO). */
+  freeCancelUntil?: string;
+  /** Cancelado porque o cliente não compareceu. */
+  noShow?: boolean;
+  cancelledBy?: 'cliente' | 'profissional' | 'admin' | 'sistema';
+  retainedAmount?: number;
+  refundAmount?: number;
+  refundStatus?: RefundStatus;
 }
 
 export type PaymentMethod = 'local' | 'mercadopago';
 export type PaymentStatus = 'pendente' | 'aprovado' | 'recusado' | 'estornado';
+export type PaymentPlan = 'sinal' | 'total';
+export type RefundStatus = 'pendente' | 'feito' | 'falhou';
 
 export interface UserProfile {
   name: string;

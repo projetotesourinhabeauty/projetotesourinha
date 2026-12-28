@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { BookingCard } from '@/components/cards';
 import { Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { EmptyState, Text } from '@/components/ui';
-import { payBooking } from '@/data/booking-payment';
+import { cancelMessage, payBooking } from '@/data/booking-payment';
 import { confirm, notify } from '@/lib/confirm';
 import { haptic } from '@/lib/haptics';
 import { useApp } from '@/store/app-store';
@@ -62,7 +62,7 @@ export default function Bookings() {
               booking={b}
               paying={paying === b.id}
               onPay={() => void pay(b.id, b.paymentStatus === 'recusado')}
-              onCancel={() => confirm('Cancelar agendamento?', 'O horário ficará disponível para outras pessoas.', 'Cancelar horário', () => cancelBooking(b.id))}
+              onCancel={() => confirm('Cancelar agendamento?', cancelMessage(b), 'Cancelar horário', () => cancelBooking(b.id))}
             />
           ))
         )}

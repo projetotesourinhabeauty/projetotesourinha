@@ -216,6 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           starts_at: toStartsAt(b.date, b.time),
           notes: b.notes ?? null,
           payment_method: b.paymentMethod ?? 'local',
+          payment_plan: b.paymentMethod === 'mercadopago' ? b.paymentPlan ?? 'total' : null,
         })
         .select('*')
         .single();
@@ -231,7 +232,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const cancelBooking = useCallback((id: string) => {
     setState((s) => ({ ...s, bookings: s.bookings.map((b) => (b.id === id ? { ...b, status: 'cancelado' } : b)) }));
-    if (supabase && userId.current) void sync(() => supabase!.from('bookings').update({ status: 'cancelado' }).eq('id', id));
+    if (supabase && userId.current) {
+      // A resposta traz o que o banco decidiu sobre o dinheiro (devolução ou sinal retido).
+      void sync(async () => {
+        const res = await supabase!.from('bookings').update({ status: 'cancelado' }).eq('id', id).select('*').maybeSingle();
+        if (!res.error && res.data) {
+          const updated = toBooking(res.data);
+          setState((s) => ({ ...s, bookings: s.bookings.map((b) => (b.id === id ? updated : b)) }));
+        }
+        return res;
+      });
+    }
   }, [sync]);
 
   const refreshBookings = useCallback(async () => {
