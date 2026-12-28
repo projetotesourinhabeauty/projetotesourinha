@@ -76,6 +76,8 @@ export const ICON_NAMES = [
   'lock-closed-outline',
   'eye',
   'eye-outline',
+  'eye-off-outline',
+  'ellipse-outline',
   'pricetag',
   'pricetag-outline',
   'gift',

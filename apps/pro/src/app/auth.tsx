@@ -6,11 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Segmented, Toggle } from '@/components/pro';
 import { ScissorsMark } from '@/components/logo';
-import { Button, Chip, Field, Text } from '@/components/ui';
+import { Button, Chip, Field, PasswordChecklist, PasswordField, Text } from '@/components/ui';
 import { categories } from '@/data/catalog';
 import type { CategoryId } from '@/data/types';
 import { openPrivacy, openTerms } from '@/lib/account';
 import { haptic } from '@/lib/haptics';
+import { passwordProblem, passwordRules } from '@/lib/password';
 import { usePro } from '@/store/pro-store';
 import { colors, radius, spacing } from '@/theme';
 import { centered, READING_MAX } from '@/lib/responsive';
@@ -27,6 +28,7 @@ export default function Auth() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [role, setRole] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
   const [years, setYears] = useState('');
@@ -44,9 +46,12 @@ export default function Auth() {
   };
 
   const submit = () => {
-    if (!email.includes('@') || password.length < 6) return fail('Informe e-mail válido e senha com 6+ caracteres.');
+    if (!isSignup && (!email.includes('@') || password.length < 6)) return fail('Informe seu e-mail e sua senha.');
     if (isSignup) {
       if (name.trim().length < 2) return fail('Informe seu nome completo.');
+      if (!email.includes('@')) return fail('Informe um e-mail válido.');
+      const problem = passwordProblem(password, confirm);
+      if (problem) return fail(problem);
       if (phone.replace(/\D/g, '').length < 10) return fail('Informe um celular com DDD para os clientes falarem com você.');
       if (role.trim().length < 3) return fail('Conte qual é a sua especialidade (ex.: Cabeleireira).');
       if (!cats.length) return fail('Escolha ao menos uma área de atendimento.');
@@ -119,7 +124,13 @@ export default function Auth() {
           {isSignup && <Field label="Nome completo" icon="person-outline" placeholder="Como aparece para os clientes" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />}
           <Field label="E-mail" icon="mail-outline" placeholder="voce@email.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
           {isSignup && <Field label="Celular (WhatsApp)" icon="logo-whatsapp" placeholder="(11) 90000-0000" value={phone} onChangeText={setPhone} keyboardType="phone-pad" textContentType="telephoneNumber" />}
-          <Field label="Senha" icon="lock-closed-outline" placeholder="Mínimo de 6 caracteres" value={password} onChangeText={setPassword} secureTextEntry textContentType={isSignup ? 'newPassword' : 'password'} />
+          <PasswordField label="Senha" placeholder={isSignup ? 'Crie uma senha' : 'Sua senha'} value={password} onChangeText={setPassword} textContentType={isSignup ? 'newPassword' : 'password'} autoComplete={isSignup ? 'new-password' : 'current-password'} />
+          {isSignup && (
+            <>
+              <PasswordField label="Confirmar senha" placeholder="Digite a senha de novo" value={confirm} onChangeText={setConfirm} textContentType="newPassword" autoComplete="new-password" />
+              <PasswordChecklist rules={passwordRules(password, confirm)} />
+            </>
+          )}
 
           {isSignup && (
             <>
@@ -161,7 +172,7 @@ export default function Auth() {
 
         <Button title={isSignup ? 'Enviar cadastro' : 'Entrar'} onPress={submit} loading={loading} style={{ marginTop: spacing.xxl }} />
 
-        {!isSignup && (
+        {!isSignup && !remote && (
           <View style={{ marginTop: spacing.xl, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, flexDirection: 'row', gap: spacing.sm }}>
             <Icon name="information-circle-outline" size={18} color={colors.textSecondary} />
             <Text variant="footnote" color={colors.textSecondary} style={{ flex: 1 }}>

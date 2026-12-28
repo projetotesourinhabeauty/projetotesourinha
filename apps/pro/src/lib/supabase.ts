@@ -32,6 +32,7 @@ export function friendlyError(error: { message?: string; code?: string } | null 
   const msg = (error?.message ?? '').toLowerCase();
   if (msg.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
   if (msg.includes('already registered') || msg.includes('already been registered')) return 'Este e-mail já tem cadastro. Use "Entrar".';
+  if (error?.code === 'weak_password' || msg.includes('password should')) return 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.';
   if (msg.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar (veja sua caixa de entrada).';
   if (msg.includes('rate limit')) return 'Muitas tentativas. Aguarde um instante e tente de novo.';
   if (error?.code === '23505' || msg.includes('duplicate key')) return 'Este horário acabou de ser reservado. Escolha outro.';
