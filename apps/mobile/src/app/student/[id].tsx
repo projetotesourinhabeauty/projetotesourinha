@@ -9,6 +9,7 @@ import { findCourse } from '@/data/catalog';
 import { MIN_ATTENDANCE, loadStudentCourse, type ClassItem, type StudentCourse } from '@/data/student';
 import { SITE_URL } from '@/lib/account';
 import { notify } from '@/lib/confirm';
+import { materialUrl } from '@/lib/materials';
 import { colors, radius, spacing } from '@/theme';
 
 const fmtDay = (iso: string) =>
@@ -157,7 +158,11 @@ export default function StudentCourseScreen() {
                       icon={m.kind === 'pdf' ? 'document-text-outline' : m.kind === 'video' ? 'play-circle' : 'link'}
                       title={m.title}
                       subtitle={m.kind === 'pdf' ? 'Apostila (PDF)' : m.kind === 'video' ? 'Vídeo' : 'Link'}
-                      onPress={() => Linking.openURL(m.url).catch(() => notify('Não foi possível abrir', m.url))}
+                      onPress={() =>
+                        materialUrl(m.url)
+                          .then((url) => Linking.openURL(url))
+                          .catch(() => notify('Não foi possível abrir', 'Confira sua conexão e se a inscrição no curso está ativa.'))
+                      }
                     />
                   ))}
                 </ListGroup>

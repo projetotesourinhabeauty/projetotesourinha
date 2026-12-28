@@ -167,6 +167,9 @@ export function ProProvider({ children }: { children: ReactNode }) {
     // Quem já tem conta de cliente no app pode virar profissional com o mesmo login.
     if (error && /already/i.test(error.message)) {
       const r = await supabase.auth.signInWithPassword({ email, password });
+      if (r.error && /invalid login credentials/i.test(r.error.message)) {
+        return { ok: false, error: 'Este e-mail já tem conta no Tesourinha. Para atender com ela, digite a mesma senha que você usa no app do cliente.' };
+      }
       data = r.data as typeof data;
       error = r.error;
     }

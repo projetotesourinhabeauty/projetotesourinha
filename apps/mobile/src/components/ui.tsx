@@ -1,7 +1,7 @@
 import { Icon } from '@/components/icon';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -314,7 +314,7 @@ export function SearchBar({ style, ...props }: TextInputProps & { style?: StyleP
 /* Field                                                               */
 /* ------------------------------------------------------------------ */
 
-export function Field({ label, icon, ...props }: TextInputProps & { label: string; icon?: IconName }) {
+export function Field({ label, icon, right, ...props }: TextInputProps & { label: string; icon?: IconName; right?: ReactNode }) {
   return (
     <View style={{ gap: 6 }}>
       <Text variant="footnote" color={colors.textSecondary} weight="600" style={{ marginLeft: 4 }}>
@@ -327,7 +327,46 @@ export function Field({ label, icon, ...props }: TextInputProps & { label: strin
           style={[type.body, { flex: 1, color: colors.text, paddingVertical: 0, outlineStyle: 'none' } as unknown as TextStyle, props.multiline && { minHeight: 88, textAlignVertical: 'top' }]}
           {...props}
         />
+        {right}
       </View>
+    </View>
+  );
+}
+
+/** Campo de senha com o botão de olho para mostrar ou esconder o que foi digitado. */
+export function PasswordField(props: Omit<TextInputProps, 'secureTextEntry'> & { label: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <Field
+      icon="lock-closed-outline"
+      autoCapitalize="none"
+      autoCorrect={false}
+      {...props}
+      secureTextEntry={!visible}
+      right={
+        <Pressable
+          onPress={() => setVisible((v) => !v)}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={visible ? 'Esconder senha' : 'Mostrar senha'}>
+          <Icon name={visible ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textSecondary} />
+        </Pressable>
+      }
+    />
+  );
+}
+
+/** Lista das regras da senha: cada item fica verde quando a senha digitada já cumpre a regra. */
+export function PasswordChecklist({ rules }: { rules: { label: string; ok: boolean }[] }) {
+  return (
+    <View style={{ gap: 6, marginTop: -spacing.sm, marginLeft: 4 }} accessibilityLabel="Regras da senha">
+      <Text variant="footnote" color={colors.textSecondary}>Sua senha precisa ter:</Text>
+      {rules.map((r) => (
+        <View key={r.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Icon name={r.ok ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={r.ok ? colors.success : colors.textTertiary} />
+          <Text variant="footnote" color={r.ok ? colors.text : colors.textSecondary}>{r.label}</Text>
+        </View>
+      ))}
     </View>
   );
 }

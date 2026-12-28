@@ -1,0 +1,3 @@
+# Backups com senhas criptografadas e dados pessoais: nunca vão para o git.
+backup/
+node_modules/

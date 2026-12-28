@@ -1,0 +1,14 @@
+{
+  "name": "tesourinha-migracao",
+  "private": true,
+  "type": "module",
+  "description": "Copia dados e arquivos entre projetos Supabase (veja supabase/MIGRACAO-SAO-PAULO.md)",
+  "scripts": {
+    "exportar": "node exportar.mjs",
+    "importar": "node importar.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "pg": "^8.23.1"
+  }
+}

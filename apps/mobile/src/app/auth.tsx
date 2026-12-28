@@ -5,9 +5,10 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScissorsMark } from '@/components/logo';
-import { Button, Field, Text } from '@/components/ui';
+import { Button, Field, PasswordChecklist, PasswordField, Text } from '@/components/ui';
 import { openPrivacy, openTerms } from '@/lib/account';
 import { haptic } from '@/lib/haptics';
+import { passwordProblem, passwordRules } from '@/lib/password';
 import { useApp } from '@/store/app-store';
 import { colors, radius, spacing } from '@/theme';
 import { centered, READING_MAX } from '@/lib/responsive';
@@ -21,6 +22,7 @@ export default function Auth() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [ref, setRef] = useState(params.ref ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -29,9 +31,16 @@ export default function Auth() {
   const isSignup = mode === 'signup';
 
   const submit = () => {
-    if (!email.includes('@') || password.length < 6 || (isSignup && name.trim().length < 2)) {
+    const problem = isSignup
+      ? name.trim().length < 2 || !email.includes('@')
+        ? 'Preencha seu nome e um e-mail válido.'
+        : passwordProblem(password, confirm)
+      : !email.includes('@') || password.length < 6
+        ? 'Informe seu e-mail e sua senha.'
+        : null;
+    if (problem) {
       haptic.warning();
-      setError(isSignup ? 'Preencha nome, e-mail válido e senha com 6+ caracteres.' : 'Informe e-mail válido e senha com 6+ caracteres.');
+      setError(problem);
       return;
     }
     setError('');
@@ -113,7 +122,13 @@ export default function Auth() {
           {isSignup && <Field label="Nome completo" icon="person-outline" placeholder="Como podemos te chamar?" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />}
           <Field label="E-mail" icon="mail-outline" placeholder="voce@email.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
           {isSignup && <Field label="Celular" icon="call-outline" placeholder="(11) 90000-0000" value={phone} onChangeText={setPhone} keyboardType="phone-pad" textContentType="telephoneNumber" />}
-          <Field label="Senha" icon="lock-closed-outline" placeholder="Mínimo de 6 caracteres" value={password} onChangeText={setPassword} secureTextEntry textContentType={isSignup ? 'newPassword' : 'password'} />
+          <PasswordField label="Senha" placeholder={isSignup ? 'Crie uma senha' : 'Sua senha'} value={password} onChangeText={setPassword} textContentType={isSignup ? 'newPassword' : 'password'} autoComplete={isSignup ? 'new-password' : 'current-password'} />
+          {isSignup && (
+            <>
+              <PasswordField label="Confirmar senha" placeholder="Digite a senha de novo" value={confirm} onChangeText={setConfirm} textContentType="newPassword" autoComplete="new-password" />
+              <PasswordChecklist rules={passwordRules(password, confirm)} />
+            </>
+          )}
           {isSignup && <Field label="Código de convite (opcional)" icon="gift-outline" placeholder="Ex.: A1B2C3" value={ref} onChangeText={setRef} autoCapitalize="characters" autoCorrect={false} />}
         </View>
 

@@ -17,6 +17,7 @@ const shared = [
   'lib/notifications.ts',
   'lib/account.ts',
   'lib/fonts.ts',
+  'lib/password.ts',
   'data/catalog.ts',
   'data/types.ts',
   'data/icons.ts',
