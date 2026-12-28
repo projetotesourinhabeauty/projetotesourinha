@@ -499,6 +499,61 @@ check('tarefa automática tenta de novo as devoluções pendentes', nRetry >= 3,
 r = await as(C, `select public.retry_pending_refunds()`);
 check('tarefa de devolução fechada para clientes', !r.ok, r.error);
 
+// 16. Extrato do parceiro (0022): números do Mercado Pago no agendamento e extrato calculado no banco
+const past = (h) => `date_trunc('day', now()) - interval '20 days' + interval '${h} hours'`;
+await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);
+  insert into public.bookings (id, user_id, professional_id, service_id, starts_at, source, payment_method, payment_plan, mp_fee_amount) values
+    ('77777777-0000-0000-0000-000000000001', '${C}', '${ANA}', '${CORTE}', ${past(9)}, 'app', 'local', null, 99);
+  update public.professionals set prepay_mode = 'sinal', deposit_percent = 30 where id = '${ANA}';
+  insert into public.bookings (id, user_id, professional_id, service_id, starts_at, source, payment_method, payment_plan, mp_fee_amount) values
+    ('77777777-0000-0000-0000-000000000002', '${C}', '${ANA}', '${CORTE}', ${past(11)}, 'app', 'mercadopago', 'sinal', null),
+    ('77777777-0000-0000-0000-000000000003', '${C}', '${ANA}', '${CORTE}', ${past(13)}, 'app', 'mercadopago', 'total', null);`);
+const L = '77777777-0000-0000-0000-000000000001', SN = '77777777-0000-0000-0000-000000000002', TT = '77777777-0000-0000-0000-000000000003';
+check('reserva nasce sem números de repasse forjados', (await bk(L)).mp_fee_amount === null);
+await asService(`select public.mp_booking_payment_update('${SN}', 'approved', '400', 24)`);
+await asService(`select public.mp_booking_payment_update('${TT}', 'approved', '401', 80)`);
+r = await as(P, `select public.mp_booking_payment_fees('${SN}', 4, 1.19, 18.81, now() - interval '5 days', 'released')`);
+check('profissional não grava taxa nem repasse', !r.ok, r.error);
+r = await asService(`select public.mp_booking_payment_fees('${SN}', 4, 1.19, 18.81, now() - interval '5 days', 'released')`);
+check('mp-webhook grava comissão, taxa e data do repasse', r.ok, r.error);
+r = await as(P, `update public.bookings set mp_fee_amount = 0 where id = '${SN}'`);
+check('profissional não apaga a taxa', !r.ok, r.error);
+r = await as(A, `update public.bookings set money_release_date = now() where id = '${SN}'`);
+check('nem o admin muda a data do repasse pela API', !r.ok, r.error);
+r = await as(P, `update public.bookings set status = 'concluido' where id in ('${L}', '${SN}')`);
+r = await as(P, `update public.bookings set status = 'nao_compareceu' where id = '${TT}'`);
+await db.exec(`reset role; update public.professionals set prepay_mode = 'nenhum', deposit_percent = null where id = '${ANA}';`);
+
+const win = `${past(0)}, ${past(24)}`;
+r = await as(C, `select * from public.partner_statement('${ANA}', ${win})`);
+check('cliente não vê o extrato do profissional', !r.ok && /próprio cadastro/.test(r.error), r.error);
+r = await as(P, `select * from public.partner_statement('00000000-0000-0000-0000-000000000000', ${win})`);
+check('profissional não vê o extrato de outro', !r.ok, r.error);
+r = await as(P, `select * from public.partner_statement('${ANA}', ${win})`);
+const rows = Object.fromEntries((r.rows ?? []).map((x) => [x.booking_id, x]));
+const comm = Number((await bk(L)).commission_amount);
+const n = (v) => Number(v);
+check('extrato do período tem os 3 atendimentos', r.ok && r.rows.length === 3, r.ok ? `${r.rows.length} linha(s)` : r.error);
+const l = rows[L], s = rows[SN], t = rows[TT];
+check('pago no local: bruto no local e comissão não descontada pelo app',
+  l && n(l.bruto) === 80 && n(l.pago_local) === 80 && n(l.comissao) === 0 && n(l.comissao_local) === comm && l.repasse_status === null,
+  JSON.stringify(l));
+check('sinal pelo app: comissão, taxa, líquido e repasse do Mercado Pago',
+  s && n(s.bruto) === 80 && n(s.pago_app) === 24 && n(s.pago_local) === 56 && n(s.comissao) === 4 && n(s.taxa) === 1.19 && n(s.liquido_app) === 18.81 && s.repasse_status === 'liberado' && s.estimado === false,
+  JSON.stringify(s));
+check('falta com tudo pago: fica o sinal, devolução e comissão proporcional estimada',
+  t && n(t.bruto) === 24 && n(t.devolvido) === 56 && n(t.comissao) === Math.round(Math.min(comm, 80) * 24 / 80 * 100) / 100 && t.estimado === true && t.repasse_status === 'aguardando',
+  JSON.stringify(t));
+
+r = await as(P, `select * from public.admin_partner_statements(${win})`);
+check('profissional não vê os totais de todos', !r.ok, r.error);
+r = await as(A, `select * from public.admin_partner_statements(${win})`);
+const tot = r.rows?.find((x) => x.professional_id === ANA);
+check('admin vê os totais por parceiro', r.ok && tot?.atendimentos === 3 && n(tot.bruto) === 184 && n(tot.pago_app) === 104 && n(tot.taxa) === 1.19 && tot.estimado === true,
+  JSON.stringify(tot ?? r.error));
+r = await as(A, `select count(*)::int n from public.partner_statement('${ANA}', ${win})`);
+check('admin abre o extrato de um parceiro', r.ok && r.rows[0].n === 3, r.error);
+
 const failed = results.filter((x) => !x.pass).length;
 console.log(`\n${results.length - failed}/${results.length} verificações passaram`);
 process.exit(failed ? 2 : 0);
