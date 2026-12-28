@@ -10,6 +10,7 @@ import Dashboard from './pages/Dashboard'
 import Jobs from './pages/Jobs'
 import Login from './pages/Login'
 import Payments from './pages/Payments'
+import Statements from './pages/Statements'
 import Points from './pages/Points'
 import Professionals from './pages/Professionals'
 import Services from './pages/Services'
@@ -31,6 +32,7 @@ function Routed() {
         <Route path="agendamentos" element={<Bookings />} />
         <Route path="comissoes" element={<Commission />} />
         <Route path="pagamentos" element={<Payments />} />
+        <Route path="repasses" element={<Statements />} />
         <Route path="profissionais" element={<Professionals />} />
         <Route path="servicos" element={<Services />} />
         <Route path="cursos" element={<Courses />} />

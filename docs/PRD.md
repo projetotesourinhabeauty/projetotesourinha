@@ -138,12 +138,12 @@ Se o dono do projeto quiser uma ficha própria "Tesourinha Salões" nas lojas, o
 | --- | --- | --- | --- |
 | App Tesourinha | Cliente, aluno, tutor de pet, cliente Privé | Busca, agendamento, Pet Show, Privé, Academia, loja, pontos | Existe; faltam pagamento de serviço, Pet Show e Privé |
 | App Tesourinha Pro | Autônomos, estabelecimentos, equipe, recepção | Agenda, serviços, horários, ganhos, domicílio, equipe | Existe só o modo Autônomo, sem domicílio |
-| Painel web | Equipe Tesourinha, professores | Comissões, aprovações, curadoria Privé, repasses, cursos | Existe; regras de comissão e histórico prontos; faltam repasses e auditoria das demais ações |
+| Painel web | Equipe Tesourinha, professores | Comissões, aprovações, curadoria Privé, repasses, cursos | Existe; regras de comissão, histórico e repasses prontos; falta auditoria das demais ações |
 | Site e PWA | Todos | Landing, versão web dos apps, venda de cursos online, verificação de certificado | Existe; falta venda de cursos |
 
 ## Requisitos funcionais
 
-O lançamento depende de 14 requisitos P0: 2 prontos, 9 parciais e 3 por fazer. Os mais pesados são o pagamento de serviços com divisão automática e o motor de comissão, que sustentam o modelo de negócio.
+O lançamento depende de 14 requisitos P0: 3 prontos, 8 parciais e 3 por fazer. Os mais pesados são o pagamento de serviços com divisão automática e o motor de comissão, que sustentam o modelo de negócio.
 
 | Módulo | Requisito | Prioridade | Hoje |
 | --- | --- | --- | --- |
@@ -153,7 +153,7 @@ O lançamento depende de 14 requisitos P0: 2 prontos, 9 parciais e 3 por fazer. 
 | Agenda | Pacotes e combos: noiva, dia de spa, eventos com equipe | P2 · futuro | Falta |
 | Pagamento | Pix e cartão no agendamento, com divisão automática entre parceiro e plataforma | P0 · lançamento | Parcial |
 | Pagamento | Sinal configurável e regra de cancelamento e falta | P0 · lançamento | Parcial |
-| Pagamento | Extrato do parceiro: bruto, comissão, taxa, líquido e data do repasse | P0 · lançamento | Parcial |
+| Pagamento | Extrato do parceiro: bruto, comissão, taxa, líquido e data do repasse | P0 · lançamento | Existe |
 | Pagamento | Reembolso e Garantia Tesourinha | P1 · após lançamento | Falta |
 | Fiscal | Nota fiscal de serviço sobre a comissão | P0 · lançamento | Falta |
 | Painel | Regras de comissão (global, vertical, categoria, parceiro) e campanhas de taxa 0% por período | P0 · lançamento | Parcial |
@@ -324,7 +324,7 @@ Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas c
 
 **Vercel** (projeto `projetotesourinha`). Site estático em `tesourinhabeauty1.vercel.app`, sem domínio próprio, ligado ao Supabase de São Paulo desde 28/12/2026. Última publicação: PR #3, em 28/12/2026.
 
-**Fase 1 em andamento.** Regras de comissão, campanhas com prazo e histórico de alterações estão prontos no banco e no painel (tela Comissões), e o app Pro mostra a comissão e o valor líquido de cada atendimento. O pagamento de serviços pelo app também está construído: o admin grava as credenciais do Mercado Pago na tela Pagamentos (guardadas criptografadas no cofre do banco, sem leitura de volta), cada profissional conecta a própria conta no app Pro e o cliente paga com Pix ou cartão na reserva, com a comissão separada pelo Mercado Pago (migração 0020, aplicada). Sinal, cancelamento e falta foram construídos na migração 0021: o admin define o sinal mínimo e máximo, o prazo de cancelamento grátis (24 h) e o tempo para pagar; cada profissional escolhe sem sinal, sinal ou valor total; cancelamento tardio ou falta deixa o sinal com o profissional e devolve o resto sozinho pelo Mercado Pago. Falta o teste com dinheiro real, incluindo como o Mercado Pago trata a comissão numa devolução parcial.
+**Fase 1 em andamento.** Regras de comissão, campanhas com prazo e histórico de alterações estão prontos no banco e no painel (tela Comissões), e o app Pro mostra a comissão e o valor líquido de cada atendimento. O pagamento de serviços pelo app também está construído: o admin grava as credenciais do Mercado Pago na tela Pagamentos (guardadas criptografadas no cofre do banco, sem leitura de volta), cada profissional conecta a própria conta no app Pro e o cliente paga com Pix ou cartão na reserva, com a comissão separada pelo Mercado Pago (migração 0020, aplicada). Sinal, cancelamento e falta foram construídos na migração 0021: o admin define o sinal mínimo e máximo, o prazo de cancelamento grátis (24 h) e o tempo para pagar; cada profissional escolhe sem sinal, sinal ou valor total; cancelamento tardio ou falta deixa o sinal com o profissional e devolve o resto sozinho pelo Mercado Pago. O extrato do parceiro (migração 0022) mostra, por atendimento, bruto, comissão, taxa do Pix ou cartão, líquido e data do repasse, com os números informados pelo Mercado Pago; está no app Pro (Ganhos › Extrato) e no painel (tela Repasses, com planilha). Falta o teste com dinheiro real, incluindo como o Mercado Pago trata a comissão numa devolução parcial.
 
 **O que já está bem feito.** RLS em todas as tabelas; papel do usuário e campos do profissional travados por gatilho; o webhook do Mercado Pago confere o pagamento direto na API; exclusão de conta, política de privacidade e termos publicados; PWA e build das lojas (EAS) configurados.
 

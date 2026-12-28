@@ -1,4 +1,5 @@
 import { Icon } from '@/components/icon';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -182,12 +183,14 @@ export default function Earnings() {
           )}
         </View>
 
-        <View style={{ flexDirection: 'row', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface }}>
-          <Icon name="information-circle-outline" size={20} color={colors.textSecondary} />
-          <Text variant="footnote" color={colors.textSecondary} style={{ flex: 1 }}>
-            Por enquanto o pagamento é feito direto a você no atendimento. Pix e cartão pelo app estão no roadmap.
-          </Text>
-        </View>
+        <ListGroup footer="Valores pagos pelo app caem na sua conta do Mercado Pago, já sem a comissão e a taxa do Pix ou cartão.">
+          <ListRow
+            icon="document-text-outline"
+            title="Extrato e repasses"
+            subtitle="Bruto, comissão, taxa, líquido e data do repasse de cada atendimento"
+            onPress={() => router.push('/statement')}
+          />
+        </ListGroup>
       </Sheet>
     </Screen>
   );
