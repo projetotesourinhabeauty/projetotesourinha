@@ -1,4 +1,4 @@
-import { Briefcase, CalendarDays, GraduationCap, LayoutDashboard, LogOut, Menu, Medal, ShoppingBag, Scissors, Sparkles, Users } from 'lucide-react'
+import { BadgePercent, Briefcase, CalendarDays, GraduationCap, LayoutDashboard, LogOut, Menu, Medal, ShoppingBag, Scissors, Sparkles, Users } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 
@@ -14,6 +14,7 @@ export default function Layout() {
   const links = [
     { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
     { to: '/agendamentos', label: 'Agendamentos', icon: CalendarDays, count: todayCount },
+    { to: '/comissoes', label: 'Comissões', icon: BadgePercent },
     { section: 'Catálogo' },
     { to: '/profissionais', label: 'Profissionais', icon: Scissors },
     { to: '/servicos', label: 'Serviços', icon: Sparkles },

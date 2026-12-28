@@ -34,6 +34,10 @@ export interface AdminBooking {
   time: string
   status: BookingStatus
   price: number
+  /** Comissão gravada na reserva (null: encaixe ou reserva anterior às regras de comissão). */
+  commissionPercent?: number | null
+  commissionAmount?: number | null
+  commissionRule?: string | null
 }
 
 export type ApplicationStatus = 'nova' | 'em análise' | 'aprovada' | 'recusada'

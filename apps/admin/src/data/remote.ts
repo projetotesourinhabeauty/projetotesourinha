@@ -131,7 +131,19 @@ export async function loadAll(): Promise<DB> {
     }
     const status: BookingStatus = b.status === 'nao_compareceu' ? 'cancelado' : b.status
     const svc = services.find((s) => s.id === b.service_id)
-    return { id: b.id, userId, professionalId: b.professional_id, serviceId: b.service_id, date, time, status, price: Number(b.price ?? svc?.priceFrom ?? 0) }
+    return {
+      id: b.id,
+      userId,
+      professionalId: b.professional_id,
+      serviceId: b.service_id,
+      date,
+      time,
+      status,
+      price: Number(b.price ?? svc?.priceFrom ?? 0),
+      commissionPercent: b.commission_percent == null ? null : Number(b.commission_percent),
+      commissionAmount: b.commission_amount == null ? null : Number(b.commission_amount),
+      commissionRule: b.commission_rule_name ?? null,
+    }
   })
 
   const enrollments: Enrollment[] = enr!

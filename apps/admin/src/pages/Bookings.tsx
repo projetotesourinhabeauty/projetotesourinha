@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import { Avatar, Badge, PageHeader, SearchInput, Segmented, useToast, type Tone } from '../components/ui'
+import { brl, pct } from '../data/commission'
 import { fmtDate, money, today, useStore } from '../data/store'
 import type { BookingStatus } from '@shared/types'
 
@@ -38,11 +39,13 @@ export default function Bookings() {
       })
   }, [db, q, range, pro, t])
 
-  const total = rows.filter((r) => r.b.status !== 'cancelado').reduce((s, r) => s + r.b.price, 0)
+  const valid = rows.filter((r) => r.b.status !== 'cancelado')
+  const total = valid.reduce((s, r) => s + r.b.price, 0)
+  const fees = valid.reduce((s, r) => s + (r.b.commissionAmount ?? 0), 0)
 
   return (
     <>
-      <PageHeader title="Agendamentos" subtitle={`${rows.length} agendamentos · ${money(total)} em serviços`} />
+      <PageHeader title="Agendamentos" subtitle={`${rows.length} agendamentos · ${money(total)} em serviços · ${brl(fees)} em comissão`} />
       <div className="card">
         <div className="toolbar">
           <SearchInput value={q} onChange={setQ} placeholder="Buscar cliente, serviço ou profissional" />
@@ -73,6 +76,7 @@ export default function Bookings() {
                 <th>Profissional</th>
                 <th>Status</th>
                 <th className="right">Valor</th>
+                <th className="right">Comissão</th>
                 <th className="right">Ação</th>
               </tr>
             </thead>
@@ -95,6 +99,16 @@ export default function Bookings() {
                   <td className="muted">{pro?.name}</td>
                   <td><Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge></td>
                   <td className="right">{money(b.price)}</td>
+                  <td className="right" title={b.commissionRule ?? 'Sem comissão (encaixe ou reserva anterior às regras)'}>
+                    {b.commissionPercent == null ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      <>
+                        {brl(b.commissionAmount ?? 0)}
+                        <div className="muted" style={{ fontSize: 12 }}>{pct(b.commissionPercent)}</div>
+                      </>
+                    )}
+                  </td>
                   <td className="right">
                     <select
                       className="inline"
