@@ -4,6 +4,7 @@ import Layout from './components/Layout'
 import { ToastProvider } from './components/ui'
 import { StoreProvider, useStore } from './data/store'
 import Bookings from './pages/Bookings'
+import Commission from './pages/Commission'
 import Courses from './pages/Courses'
 import Dashboard from './pages/Dashboard'
 import Jobs from './pages/Jobs'
@@ -27,6 +28,7 @@ function Routed() {
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="agendamentos" element={<Bookings />} />
+        <Route path="comissoes" element={<Commission />} />
         <Route path="profissionais" element={<Professionals />} />
         <Route path="servicos" element={<Services />} />
         <Route path="cursos" element={<Courses />} />

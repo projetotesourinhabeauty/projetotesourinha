@@ -72,6 +72,8 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
       notes: b.notes ?? undefined,
       firstVisit,
       createdAt: b.created_at,
+      commissionPercent: b.commission_percent == null ? null : Number(b.commission_percent),
+      commissionAmount: b.commission_amount == null ? null : Number(b.commission_amount),
     };
   });
 

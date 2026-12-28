@@ -70,6 +70,16 @@ export default function AppointmentDetail() {
 
         <ListGroup title="Serviço">
           <ListRow left={<IconTile icon={service?.icon ?? 'cut-outline'} size={40} />} title={service?.name ?? 'Serviço'} subtitle={`${appt.time} – ${endTime(appt.time, appt.durationMin)} · ${formatDuration(appt.durationMin)}`} value={formatPrice(appt.price)} />
+          {appt.commissionPercent != null && [
+              <ListRow
+                key="comissao"
+                icon="pricetag-outline"
+                title={`Comissão Tesourinha (${appt.commissionPercent.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%)`}
+                subtitle="Taxa gravada no momento da reserva"
+                value={`− ${formatPrice(appt.commissionAmount ?? 0)}`}
+              />,
+              <ListRow key="liquido" icon="wallet-outline" title="Você recebe" value={formatPrice(appt.price - (appt.commissionAmount ?? 0))} />,
+          ]}
           {appt.notes ? <ListRow icon="document-text-outline" title="Observações" subtitle={appt.notes} /> : null}
         </ListGroup>
 

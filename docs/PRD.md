@@ -1,6 +1,6 @@
 # PRD — Tesourinha Beauty
 
-> Cópia exportada em 11/12/2026 do PRD vivo (Claude Docs): https://claude.ai/artifact/RrrBAPJNGu9dKttWwa1rtH — em caso de diferença, vale a versão online. Reexporte este arquivo quando o PRD mudar.
+> Cópia exportada em 28/12/2026 do PRD vivo (Claude Docs): https://claude.ai/artifact/RrrBAPJNGu9dKttWwa1rtH — em caso de diferença, vale a versão online. Reexporte este arquivo quando o PRD mudar.
 
 ## Visão geral
 
@@ -57,6 +57,8 @@ A comissão só é cobrada se o pagamento passar pelo app. Sem isso, cliente e p
 4. Padrão global
 
 Campanhas com prazo se sobrepõem a qualquer nível, inclusive com taxa 0%: dias de incentivo, período de boas-vindas, comissão menor para formados Tesourinha, campanhas por cidade.
+
+Se duas campanhas valem ao mesmo tempo, vence a mais específica; no mesmo nível, a de menor taxa. Entre regras fixas do mesmo nível, vale a que começou por último, o que permite agendar um aumento com aviso prévio. A data que conta é a da reserva. Encaixes lançados pelo profissional são pagos por fora e não têm comissão.
 
 **Regras obrigatórias**
 
@@ -136,17 +138,17 @@ Se o dono do projeto quiser uma ficha própria "Tesourinha Salões" nas lojas, o
 | --- | --- | --- | --- |
 | App Tesourinha | Cliente, aluno, tutor de pet, cliente Privé | Busca, agendamento, Pet Show, Privé, Academia, loja, pontos | Existe; faltam pagamento de serviço, Pet Show e Privé |
 | App Tesourinha Pro | Autônomos, estabelecimentos, equipe, recepção | Agenda, serviços, horários, ganhos, domicílio, equipe | Existe só o modo Autônomo, sem domicílio |
-| Painel web | Equipe Tesourinha, professores | Comissões, aprovações, curadoria Privé, repasses, cursos | Existe; faltam comissão, repasses e auditoria |
+| Painel web | Equipe Tesourinha, professores | Comissões, aprovações, curadoria Privé, repasses, cursos | Existe; regras de comissão e histórico prontos; faltam repasses e auditoria das demais ações |
 | Site e PWA | Todos | Landing, versão web dos apps, venda de cursos online, verificação de certificado | Existe; falta venda de cursos |
 
 ## Requisitos funcionais
 
-O lançamento depende de 14 requisitos P0: 1 pronto, 6 parciais e 7 por fazer. Os mais pesados são o pagamento de serviços com divisão automática e o motor de comissão, que sustentam o modelo de negócio.
+O lançamento depende de 14 requisitos P0: 2 prontos, 7 parciais e 5 por fazer. Os mais pesados são o pagamento de serviços com divisão automática e o motor de comissão, que sustentam o modelo de negócio.
 
 | Módulo | Requisito | Prioridade | Hoje |
 | --- | --- | --- | --- |
 | Busca | Busca por serviço, bairro, data, preço e nota | P0 · lançamento | Existe |
-| Agenda | Dois clientes nunca no mesmo horário, com trava no banco | P0 · lançamento | Parcial |
+| Agenda | Dois clientes nunca no mesmo horário, com trava no banco | P0 · lançamento | Existe |
 | Agenda | Lista de espera com aviso automático quando um horário vaga | P1 · após lançamento | Falta |
 | Agenda | Pacotes e combos: noiva, dia de spa, eventos com equipe | P2 · futuro | Falta |
 | Pagamento | Pix e cartão no agendamento, com divisão automática entre parceiro e plataforma | P0 · lançamento | Falta |
@@ -154,8 +156,8 @@ O lançamento depende de 14 requisitos P0: 1 pronto, 6 parciais e 7 por fazer. O
 | Pagamento | Extrato do parceiro: bruto, comissão, taxa, líquido e data do repasse | P0 · lançamento | Parcial |
 | Pagamento | Reembolso e Garantia Tesourinha | P1 · após lançamento | Falta |
 | Fiscal | Nota fiscal de serviço sobre a comissão | P0 · lançamento | Falta |
-| Painel | Regras de comissão (global, vertical, categoria, parceiro) e campanhas de taxa 0% por período | P0 · lançamento | Falta |
-| Painel | Auditoria de toda ação de admin | P0 · lançamento | Falta |
+| Painel | Regras de comissão (global, vertical, categoria, parceiro) e campanhas de taxa 0% por período | P0 · lançamento | Parcial |
+| Painel | Auditoria de toda ação de admin | P0 · lançamento | Parcial |
 | Painel | Aprovação de profissional com documento, selfie e certificados | P0 · lançamento | Parcial |
 | Domicílio | Raio de atendimento, taxa de deslocamento e endereço do cliente | P0 · lançamento | Falta |
 | Domicílio | Check-in com localização e botão de emergência | P1 · após lançamento | Falta |
@@ -306,48 +308,42 @@ O banco de produção está em us-east-1 (Virgínia, EUA), no plano Free. Ele va
 
 ## Estado atual
 
-O produto já tem os três apps, o painel e a landing no ar, ligados a um Supabase real; o que impede o lançamento é segurança, região do banco e o pagamento de serviços. Encontramos 2 falhas críticas e 4 altas, todas corrigíveis no banco sem mudar o app.
+Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas críticas e as 4 altas foram corrigidas, o banco roda em São Paulo e o repositório oficial é a única base de código. Para fechar a Fase 0 faltam backup diário, CI e monitoramento de erros.
 
-**GitHub.** O código oficial está em `projetotesourinhabeauty/projetotesourinha`. A pasta de trabalho local aponta para outro repositório, mais antigo.
+**GitHub.** O código oficial está em `projetotesourinhabeauty/projetotesourinha`, com `main` como branch padrão; é o que a Vercel publica em produção. A pasta de trabalho local aponta para ele. `CLAUDE.md` e este PRD (`docs/PRD.md`) estão no repositório desde o PR #3. O repositório antigo `terapimax/tesourinha_beauty` está desatualizado e não deve ser usado.
 
-| Repositório e branch | Último commit | Situação |
-| --- | --- | --- |
-| `projetotesourinhabeauty/projetotesourinha` · main | 10ed09e, 30/11/2026 | Atualizada; é o que a Vercel publica em produção (34 commits) |
-| `projetotesourinhabeauty/projetotesourinha` · claude/project-thread-351xca | ab41c0a | 20 commits atrás da main, mas é o branch padrão do repositório; trocar o padrão para main |
-| `projetotesourinhabeauty/projetotesourinha` · claude/project-thread-3sz37p | 3c757fc | Já entrou na main pelo PR #2; pode ser apagado |
-| `terapimax/tesourinha_beauty` · main | a9fafd6, 11/11/2026 | 25 commits atrás da main oficial |
-| `terapimax/tesourinha_beauty` · claude/project-thread-351xca | 6e9653d | 21 commits atrás da main oficial; é a pasta local |
+**Supabase** (projeto `projetotesourinha-sp`)
 
-Nenhum dos dois repositórios tem `CLAUDE.md`; há apenas `AGENTS.md` em `apps/mobile` e `apps/pro`.
+- São Paulo (sa-east-1), plano Free, Postgres 17. Dados migrados do projeto dos EUA em 11/12/2026 e conferidos tabela a tabela.
+- Migrações 0001 a 0018 aplicadas. A 0019 (comissão) está pronta e testada, aguardando aplicação.
+- 27 tabelas, todas com RLS; Edge Functions `enviar-push`, `mp-pagar` e `mp-webhook`; lembretes a cada 10 minutos.
+- Bucket `fotos` público e `materiais` privado, com link temporário.
+- Senha de no mínimo 8 caracteres, com letras e números. Confirmação de e-mail desligada durante os testes.
+- Sem backup automático: backup manual até o plano Pro.
+- O projeto antigo nos EUA (`projetotesourinha`) não é mais usado e deve ser pausado.
 
-**Supabase** (projeto `projetotesourinha`)
+**Vercel** (projeto `projetotesourinha`). Site estático em `tesourinhabeauty1.vercel.app`, sem domínio próprio, ligado ao Supabase de São Paulo desde 28/12/2026. Última publicação: PR #3, em 28/12/2026.
 
-- Região us-east-1, plano Free, Postgres 17, sem backup automático.
-- 27 tabelas, todas com RLS; 3 contas (cliente, profissional e admin) e dados de demonstração.
-- Migrações 0005 a 0016 aplicadas; 0001 a 0004 entraram pelo SQL Editor.
-- Edge Functions: `enviar-push`, `mp-pagar`, `mp-webhook`. Tarefa agendada de lembretes a cada 10 minutos.
-- Buckets `fotos` e `materiais`, ambos públicos.
-
-**Vercel** (projeto `projetotesourinha`). Site estático em `tesourinhabeauty1.vercel.app`, sem domínio próprio; última publicação da main em 30/11/2026, com sucesso.
+**Fase 1 em andamento.** Regras de comissão, campanhas com prazo e histórico de alterações estão prontos no banco e no painel (tela Comissões), e o app Pro mostra a comissão e o valor líquido de cada atendimento. Falta o pagamento de serviços pelo app, com divisão automática no Mercado Pago.
 
 **O que já está bem feito.** RLS em todas as tabelas; papel do usuário e campos do profissional travados por gatilho; o webhook do Mercado Pago confere o pagamento direto na API; exclusão de conta, política de privacidade e termos publicados; PWA e build das lojas (EAS) configurados.
 
-**Falhas de segurança.** Encontradas lendo políticas, permissões e funções do banco; nada foi explorado nem alterado.
+**Falhas de segurança.** Encontradas lendo políticas, permissões e funções do banco; nada foi explorado. As críticas e as altas foram corrigidas nas migrações 0017 e 0018; a migração para São Paulo ainda depende de backup diário e do plano Pro.
 
 | Falha | O que permite | Correção | Severidade | Status |
 | --- | --- | --- | --- | --- |
-| Cliente altera qualquer campo do próprio agendamento | Marcar "concluído" gera 50 pontos para si, 20 para o profissional e 100 para quem indicou; pontos viram cupom em reais na loja | Cancelamento só por função no servidor; travar as demais colunas | Crítica | Aberto |
-| Usuário se matricula já como "concluído", com código de certificado escolhido | Certificado falso aceito pela verificação pública, selo de formada e 200 pontos | Matrícula por função no servidor, sempre como "inscrito" | Crítica | Aberto |
-| Qualquer usuário avalia qualquer profissional, sem atendimento | Nota manipulada, inclusive contra concorrentes, e 20 pontos por avaliação | Exigir atendimento concluído do próprio usuário | Alta | Aberto |
-| Profissional lança encaixe e marca como concluído | 20 pontos por encaixe fictício | Pontos só para clientes com conta, com limite diário | Alta | Aberto |
-| Bucket `materiais` público | PDFs dos cursos abertos para quem tiver o link | Bucket privado e link temporário | Alta | Aberto |
-| Banco nos EUA, plano Free, sem backup | Perda de dados irrecuperável e maior latência | Migração para São Paulo com backup manual diário; plano Pro no lançamento | Alta | Aberto |
-| Preço do agendamento enviado pelo app | Cliente define o preço; com comissão, vira prejuízo | Preço sempre calculado no servidor | Média | Aberto |
-| Sem trava de horário no banco | Dois clientes reservam o mesmo horário ao mesmo tempo | Restrição de exclusão por intervalo de tempo | Média | Aberto |
+| Cliente altera qualquer campo do próprio agendamento | Marcar "concluído" gera 50 pontos para si, 20 para o profissional e 100 para quem indicou; pontos viram cupom em reais na loja | Cancelamento só por função no servidor; travar as demais colunas | Crítica | Corrigido |
+| Usuário se matricula já como "concluído", com código de certificado escolhido | Certificado falso aceito pela verificação pública, selo de formada e 200 pontos | Matrícula por função no servidor, sempre como "inscrito" | Crítica | Corrigido |
+| Qualquer usuário avalia qualquer profissional, sem atendimento | Nota manipulada, inclusive contra concorrentes, e 20 pontos por avaliação | Exigir atendimento concluído do próprio usuário | Alta | Corrigido |
+| Profissional lança encaixe e marca como concluído | 20 pontos por encaixe fictício | Pontos só para clientes com conta, com limite diário | Alta | Corrigido |
+| Bucket `materiais` público | PDFs dos cursos abertos para quem tiver o link | Bucket privado e link temporário | Alta | Corrigido |
+| Banco nos EUA, plano Free, sem backup | Perda de dados irrecuperável e maior latência | Migração para São Paulo com backup manual diário; plano Pro no lançamento | Alta | Em correção |
+| Preço do agendamento enviado pelo app | Cliente define o preço; com comissão, vira prejuízo | Preço sempre calculado no servidor | Média | Corrigido |
+| Sem trava de horário no banco | Dois clientes reservam o mesmo horário ao mesmo tempo | Trava por profissional e recusa de horário sobreposto no servidor | Média | Corrigido |
 | Função `enviar-push` sem autenticação | Qualquer pessoa aciona envios pendentes | Segredo compartilhado no cabeçalho | Média | Aberto |
-| 4 views SECURITY DEFINER e funções internas abertas a visitantes | Consultas ignoram as regras de acesso de quem pergunta | `security_invoker` nas views; revogar acesso anônimo | Média | Aberto |
+| 4 views SECURITY DEFINER e funções internas abertas a visitantes | Consultas ignoram as regras de acesso de quem pergunta | `security_invoker` nas views; revogar acesso anônimo | Média | Em correção |
 | Webhook do Mercado Pago não confere valor nem assinatura | Risco baixo hoje; obrigatório quando houver divisão de pagamento | Conferir valor pago e cabeçalho de assinatura | Média | Aberto |
-| Bloqueio de senha vazada desligado; admin sem MFA | Conta de admin exposta a senha fraca | Plano Pro e MFA obrigatório no painel | Média | Aberto |
+| Bloqueio de senha vazada desligado; admin sem MFA | Conta de admin exposta a senha fraca | Plano Pro e MFA obrigatório no painel | Média | Em correção |
 | 25 políticas lentas, 160 sobrepostas e 17 chaves sem índice | Lentidão com volume | Reescrever políticas e criar índices | Baixa | Aberto |
 
 ## Roadmap até produção
@@ -368,9 +364,9 @@ Cada fase só começa quando o portão anterior está cumprido; o portão de lan
 
 **Checklist de lançamento (Fases 0 e 1)**
 
-- [ ] Pasta local ligada ao repositório oficial e main como branch padrão
-- [ ] `CLAUDE.md` e este PRD guardados no repositório
-- [ ] 2 falhas críticas e 4 altas corrigidas
+- [x] Pasta local ligada ao repositório oficial e main como branch padrão
+- [x] `CLAUDE.md` e este PRD guardados no repositório
+- [x] 2 falhas críticas e 4 altas corrigidas
 - [ ] Supabase em São Paulo, com backup diário, uma restauração testada e plano Pro ativo
 - [ ] Ambiente de testes separado da produção
 - [ ] Sentry e métricas de uso nos apps e no painel

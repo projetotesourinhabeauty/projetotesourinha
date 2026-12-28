@@ -170,6 +170,75 @@ check('aluna inscrita lê a apostila', r.ok && r.rows.length === 1, r.ok ? `${r.
 r = await as(C2, `select name from storage.objects where bucket_id = 'materiais'`);
 check('quem está na lista de espera não lê', r.ok && r.rows.length === 0, r.ok ? `${r.rows.length} arquivo(s)` : r.error);
 
+// 13. Comissão (0019): regras só do admin, gravada na reserva, campanhas e auditoria
+const A = '55555555-5555-5555-5555-555555555555'; // admin
+await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);
+  insert into auth.users (id, email, raw_user_meta_data) values ('${A}', 'a@x.com', '{"full_name":"Admin Teste"}');
+  update public.profiles set role = 'admin' where id = '${A}';`);
+const slot = (h) => `date_trunc('hour', now() + interval '10 days') + interval '${h} hours'`;
+const book = (uid, h, extra = '') => as(uid, `insert into public.bookings (user_id, professional_id, service_id, starts_at${extra ? ', commission_percent, commission_rule_name' : ''})
+  values ('${uid}', '${ANA}', '${CORTE}', ${slot(h)}${extra}) returning id, commission_percent, commission_amount, commission_rule_name`);
+
+r = await as(C, `select count(*)::int n from public.commission_rules`);
+check('cliente não vê as regras de comissão', r.ok && r.rows[0].n === 0, r.ok ? `${r.rows[0].n} regra(s)` : r.error);
+r = await as(P, `insert into public.commission_rules (name, scope, professional_id, percent) values ('Minha taxa', 'parceiro', '${ANA}', 0)`);
+check('profissional não cria regra de comissão', !r.ok, r.error);
+r = await as(A, `update public.commission_rules set percent = 10 where scope = 'global' returning percent`);
+check('admin muda o percentual padrão', r.ok && Number(r.rows[0]?.percent) === 10, r.error);
+
+r = await book(C, 0, `, 0, 'forjada'`);
+const bc = r.rows?.[0];
+check('reserva grava a comissão do servidor, não a do app', r.ok && Number(bc.commission_percent) === 10 && Number(bc.commission_amount) === 8,
+  r.ok ? `${bc.commission_percent}% = R$ ${bc.commission_amount} (${bc.commission_rule_name})` : r.error);
+
+r = await as(P, `update public.bookings set commission_percent = 0 where id = '${bc?.id}'`);
+check('profissional não altera a comissão gravada', !r.ok, r.error);
+r = await as(A, `update public.bookings set commission_percent = 0 where id = '${bc?.id}'`);
+check('nem o admin altera a comissão gravada', !r.ok, r.error);
+
+r = await as(A, `insert into public.commission_rules (name, kind, scope, professional_id, percent) values ('Acordo Ana', 'regra', 'parceiro', '${ANA}', 5) returning id`);
+check('admin cria acordo com parceiro', r.ok, r.error);
+r = await as(A, `insert into public.commission_rules (name, kind, scope, category_id, percent, starts_at, ends_at)
+  values ('Semana sem taxa', 'campanha', 'categoria', 'cabelo', 0, now() - interval '1 hour', now() + interval '7 days') returning id`);
+const camp = r.rows?.[0]?.id;
+check('admin agenda campanha de 0%', r.ok, r.error);
+r = await book(C, 2);
+check('campanha em vigor vence o acordo com o parceiro', r.ok && Number(r.rows[0].commission_percent) === 0 && r.rows[0].commission_rule_name === 'Semana sem taxa',
+  r.ok ? `${r.rows[0].commission_percent}% (${r.rows[0].commission_rule_name})` : r.error);
+
+r = await as(A, `update public.commission_rules set ends_at = now() - interval '1 minute', starts_at = now() - interval '2 hours' where id = '${camp}'`);
+r = await book(C, 4);
+check('sem campanha, vale a regra mais específica (parceiro)', r.ok && Number(r.rows[0].commission_percent) === 5,
+  r.ok ? `${r.rows[0].commission_percent}% (${r.rows[0].commission_rule_name})` : r.error);
+
+const kept = (await db.query(`select commission_percent from public.bookings where id = '${bc?.id}'`)).rows[0];
+check('mudar as regras não altera reservas já feitas', Number(kept?.commission_percent) === 10, `${kept?.commission_percent}%`);
+
+r = await as(A, `update public.commission_rules set max_amount = 2 where name = 'Acordo Ana'`);
+r = await book(C, 6);
+check('teto em reais limita a comissão', r.ok && Number(r.rows[0].commission_amount) === 2, r.ok ? `R$ ${r.rows[0].commission_amount}` : r.error);
+
+r = await as(P, `insert into public.bookings (professional_id, service_id, starts_at, source, client_name, duration_min, price)
+  values ('${ANA}', '${CORTE}', ${slot(30)}, 'encaixe', 'Balcão', 30, 50) returning commission_percent`);
+check('encaixe (pago por fora) não tem comissão', r.ok && r.rows[0].commission_percent === null, r.error);
+
+const audit = (await db.query(`select action, actor_name from public.audit_log where table_name = 'commission_rules' and actor = '${A}'`)).rows;
+check('toda mudança de regra fica na auditoria com o nome do admin', audit.length >= 5 && audit.every((x) => x.actor_name === 'Admin Teste'), `${audit.length} registro(s)`);
+r = await as(C, `select count(*)::int n from public.audit_log`);
+check('cliente não lê a auditoria', r.ok && r.rows[0].n === 0, r.error);
+r = await as(A, `insert into public.audit_log (table_name, action) values ('x', 'criou')`);
+check('ninguém grava auditoria pela API, nem o admin', !r.ok, r.error);
+r = await as(A, `delete from public.audit_log`);
+const left = (await db.query(`select count(*)::int n from public.audit_log`)).rows[0].n;
+check('ninguém apaga a auditoria pela API', !r.ok || left >= 5, r.ok ? `${left} registro(s) restantes` : r.error);
+
+r = await as(C, `select * from public.commission_preview('${ANA}', '${CORTE}')`);
+check('simulador de comissão só para admin', !r.ok, r.error);
+r = await as(A, `select * from public.commission_preview('${ANA}', '${CORTE}')`);
+check('admin usa o simulador', r.ok && Number(r.rows[0]?.percent) === 5, r.ok ? `${r.rows[0]?.percent}%` : r.error);
+r = await as(C, `select * from public.commission_rule_for('${ANA}', '${CORTE}')`);
+check('função interna de comissão fechada para a API', !r.ok, r.error);
+
 const failed = results.filter((x) => !x.pass).length;
 console.log(`\n${results.length - failed}/${results.length} verificações passaram`);
 process.exit(failed ? 2 : 0);

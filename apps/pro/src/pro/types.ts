@@ -19,6 +19,9 @@ export interface Appointment {
   notes?: string;
   firstVisit?: boolean;
   createdAt: string;
+  /** Comissão Tesourinha gravada na reserva; vazia em encaixes e reservas anteriores às regras. */
+  commissionPercent?: number | null;
+  commissionAmount?: number | null;
 }
 
 /** Serviço do catálogo que o profissional oferece, com preço e duração próprios. */
