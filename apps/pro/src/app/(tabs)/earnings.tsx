@@ -190,6 +190,12 @@ export default function Earnings() {
             subtitle="Bruto, comissão, taxa, líquido e data do repasse de cada atendimento"
             onPress={() => router.push('/statement')}
           />
+          <ListRow
+            icon="pricetag-outline"
+            title="Comissão e próximas mudanças"
+            subtitle="A taxa de cada serviço hoje e os aumentos ou campanhas anunciados"
+            onPress={() => router.push('/commission')}
+          />
         </ListGroup>
       </Sheet>
     </Screen>
