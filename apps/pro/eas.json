@@ -6,8 +6,8 @@
   "build": {
     "base": {
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://nwykuwvtmvwlycizojom.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_9n4BKXyC2diV3Xr_AjzJiA_AOtpxrXh"
+        "EXPO_PUBLIC_SUPABASE_URL": "https://yjpbeufvnddnxaqrwjpe.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_r4W0YQfHhvqvuwAGe0CsmA_KmDBVS8k"
       }
     },
     "preview": {
