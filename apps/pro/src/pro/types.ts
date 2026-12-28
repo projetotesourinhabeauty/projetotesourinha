@@ -22,6 +22,9 @@ export interface Appointment {
   /** Comissão Tesourinha gravada na reserva; vazia em encaixes e reservas anteriores às regras. */
   commissionPercent?: number | null;
   commissionAmount?: number | null;
+  /** Pago no local ou pelo app (Mercado Pago, direto na conta do profissional). */
+  paymentMethod?: 'local' | 'mercadopago';
+  paymentStatus?: 'pendente' | 'aprovado' | 'recusado' | 'estornado';
 }
 
 /** Serviço do catálogo que o profissional oferece, com preço e duração próprios. */

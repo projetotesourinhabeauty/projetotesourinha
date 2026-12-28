@@ -6,7 +6,9 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { MonthCalendar } from '@/components/calendar';
 import { BottomBar, Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Avatar, Button, Card, PressableScale, Rating, Text } from '@/components/ui';
+import { getPaymentOptions, payBooking, type PaymentOptions } from '@/data/booking-payment';
 import { findProfessional, findService, services } from '@/data/catalog';
+import type { PaymentMethod } from '@/data/types';
 import { formatDayLong, formatDuration, formatPrice } from '@/lib/format';
 import { weekdayOf } from '@/data/mappers';
 import { haptic } from '@/lib/haptics';
@@ -26,7 +28,7 @@ export default function Book() {
     id: string; serviceId?: string; reschedule?: string; date?: string; time?: string;
   }>();
   const pro = findProfessional(id);
-  const { createBooking, cancelBooking, bookings, getAvailability, remote } = useApp();
+  const { createBooking, cancelBooking, bookings, getAvailability, refreshBookings, remote } = useApp();
   const proServices = useMemo(() => services.filter((s) => pro?.serviceIds.includes(s.id)), [pro]);
   const [svc, setSvc] = useState(findService(serviceId)?.id ?? proServices[0]?.id);
   const validDay = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
@@ -36,7 +38,17 @@ export default function Book() {
   const [avail, setAvail] = useState<Availability | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [payOpts, setPayOpts] = useState<PaymentOptions | null>(null);
+  const [choice, setChoice] = useState<PaymentMethod>('mercadopago');
   const proId = pro?.id;
+
+  // Formas de pagamento deste profissional (pelo app só se ele conectou o Mercado Pago).
+  useEffect(() => {
+    if (!proId || !remote) return;
+    let cancelled = false;
+    void getPaymentOptions(proId).then((o) => !cancelled && setPayOpts(o));
+    return () => { cancelled = true; };
+  }, [proId, remote]);
 
   // Horários ocupados e folgas vêm do Supabase (no modo demonstração, são simulados).
   useEffect(() => {
@@ -60,22 +72,36 @@ export default function Book() {
     return new Date(y, m - 1, d, hh, mm) <= now;
   };
 
+  const online = !!payOpts?.online;
+  const method: PaymentMethod = !online ? 'local' : !payOpts?.payLocal ? 'mercadopago' : choice;
+
   const confirmBooking = async () => {
     if (!service || !day || !time || saving) return;
     setSaving(true);
     setError('');
-    const res = await createBooking({ professionalId: pro.id, serviceId: service.id, date: day, time });
-    setSaving(false);
+    const res = await createBooking({ professionalId: pro.id, serviceId: service.id, date: day, time, paymentMethod: method });
     if (!res.ok) {
       haptic.warning();
       setError(res.error);
       setTime(null);
+      setSaving(false);
       if (remote) void getAvailability(pro.id, day).then(setAvail);
       return;
     }
     if (reschedule) cancelBooking(reschedule);
     haptic.success();
-    router.replace({ pathname: '/booking-success', params: { id: res.data.id } });
+    let payError = '';
+    if (method === 'mercadopago') {
+      // Na web, o checkout abre nesta aba e volta para "Agendamentos"; no celular, abre o navegador.
+      try {
+        await payBooking(res.data.id);
+        await refreshBookings();
+      } catch (e) {
+        payError = e instanceof Error ? e.message : String(e);
+      }
+    }
+    setSaving(false);
+    router.replace({ pathname: '/booking-success', params: { id: res.data.id, ...(payError ? { payError } : {}) } });
   };
 
   return (
@@ -114,6 +140,24 @@ export default function Book() {
         <Card>
           <MonthCalendar value={day} onChange={(d) => { setDay(d); setTime(null); }} />
         </Card>
+
+        {online && (
+          <View>
+            <Text variant="headline" style={{ marginBottom: spacing.md }}>Pagamento</Text>
+            <View style={{ gap: spacing.sm }}>
+              <PayOption
+                icon="wallet-outline"
+                title="Pagar agora pelo app"
+                text="Pix ou cartão, pelo Mercado Pago. Seu horário fica garantido."
+                active={method === 'mercadopago'}
+                onPress={() => setChoice('mercadopago')}
+              />
+              {payOpts?.payLocal && (
+                <PayOption icon="cash-outline" title="Pagar no local" text="Direto com o profissional, no dia do atendimento." active={method === 'local'} onPress={() => setChoice('local')} />
+              )}
+            </View>
+          </View>
+        )}
 
         <View>
           <Text variant="headline" style={{ marginBottom: spacing.md }}>Horário</Text>
@@ -168,8 +212,24 @@ export default function Book() {
           </View>
         ) : null}
         {!!error && <Text variant="footnote" color={colors.danger} style={{ marginBottom: spacing.sm }}>{error}</Text>}
-        <Button title="Confirmar agendamento" disabled={!day || !time || !service} loading={saving} onPress={confirmBooking} />
+        <Button title={method === 'mercadopago' ? 'Confirmar e pagar' : 'Confirmar agendamento'} disabled={!day || !time || !service} loading={saving} onPress={confirmBooking} />
       </BottomBar>
     </Screen>
+  );
+}
+
+function PayOption({ icon, title, text, active, onPress }: { icon: 'wallet-outline' | 'cash-outline'; title: string; text: string; active: boolean; onPress: () => void }) {
+  return (
+    <PressableScale
+      hapticStyle="selection"
+      onPress={onPress}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1.5, borderColor: active ? colors.brand : colors.border, backgroundColor: active ? colors.brandSoft : colors.surface }}>
+      <Icon name={icon} size={22} color={active ? colors.brand : colors.textSecondary} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="subhead" weight="600">{title}</Text>
+        <Text variant="footnote" color={colors.textSecondary}>{text}</Text>
+      </View>
+      <Icon name={active ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={active ? colors.brand : colors.textTertiary} />
+    </PressableScale>
   );
 }

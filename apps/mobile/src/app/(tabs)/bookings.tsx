@@ -1,18 +1,35 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { BookingCard } from '@/components/cards';
 import { Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { EmptyState, Text } from '@/components/ui';
-import { confirm } from '@/lib/confirm';
+import { payBooking } from '@/data/booking-payment';
+import { confirm, notify } from '@/lib/confirm';
 import { haptic } from '@/lib/haptics';
 import { useApp } from '@/store/app-store';
 import { colors, radius, spacing } from '@/theme';
 
 export default function Bookings() {
-  const { bookings, cancelBooking } = useApp();
+  const { bookings, cancelBooking, refreshBookings } = useApp();
   const [tab, setTab] = useState<'next' | 'history'>('next');
+  const [paying, setPaying] = useState<string | null>(null);
+
+  // Ao voltar do Mercado Pago, a situação do pagamento já pode ter mudado.
+  useFocusEffect(useCallback(() => { void refreshBookings(); }, [refreshBookings]));
+
+  const pay = async (id: string, retry: boolean) => {
+    setPaying(id);
+    try {
+      await payBooking(id, retry);
+      await refreshBookings();
+    } catch (e) {
+      notify('Não foi possível abrir o pagamento', e instanceof Error ? e.message : String(e));
+    } finally {
+      setPaying(null);
+    }
+  };
   const upcoming = bookings.filter((b) => b.status === 'confirmado').sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
   const history = bookings.filter((b) => b.status !== 'confirmado');
   const list = tab === 'next' ? upcoming : history;
@@ -43,6 +60,8 @@ export default function Bookings() {
             <BookingCard
               key={b.id}
               booking={b}
+              paying={paying === b.id}
+              onPay={() => void pay(b.id, b.paymentStatus === 'recusado')}
               onCancel={() => confirm('Cancelar agendamento?', 'O horário ficará disponível para outras pessoas.', 'Cancelar horário', () => cancelBooking(b.id))}
             />
           ))

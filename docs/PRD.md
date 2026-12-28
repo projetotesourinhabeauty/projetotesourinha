@@ -143,7 +143,7 @@ Se o dono do projeto quiser uma ficha própria "Tesourinha Salões" nas lojas, o
 
 ## Requisitos funcionais
 
-O lançamento depende de 14 requisitos P0: 2 prontos, 7 parciais e 5 por fazer. Os mais pesados são o pagamento de serviços com divisão automática e o motor de comissão, que sustentam o modelo de negócio.
+O lançamento depende de 14 requisitos P0: 2 prontos, 8 parciais e 4 por fazer. Os mais pesados são o pagamento de serviços com divisão automática e o motor de comissão, que sustentam o modelo de negócio.
 
 | Módulo | Requisito | Prioridade | Hoje |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ O lançamento depende de 14 requisitos P0: 2 prontos, 7 parciais e 5 por fazer. 
 | Agenda | Dois clientes nunca no mesmo horário, com trava no banco | P0 · lançamento | Existe |
 | Agenda | Lista de espera com aviso automático quando um horário vaga | P1 · após lançamento | Falta |
 | Agenda | Pacotes e combos: noiva, dia de spa, eventos com equipe | P2 · futuro | Falta |
-| Pagamento | Pix e cartão no agendamento, com divisão automática entre parceiro e plataforma | P0 · lançamento | Falta |
+| Pagamento | Pix e cartão no agendamento, com divisão automática entre parceiro e plataforma | P0 · lançamento | Parcial |
 | Pagamento | Sinal configurável e regra de cancelamento e falta | P0 · lançamento | Falta |
 | Pagamento | Extrato do parceiro: bruto, comissão, taxa, líquido e data do repasse | P0 · lançamento | Parcial |
 | Pagamento | Reembolso e Garantia Tesourinha | P1 · após lançamento | Falta |
@@ -324,7 +324,7 @@ Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas c
 
 **Vercel** (projeto `projetotesourinha`). Site estático em `tesourinhabeauty1.vercel.app`, sem domínio próprio, ligado ao Supabase de São Paulo desde 28/12/2026. Última publicação: PR #3, em 28/12/2026.
 
-**Fase 1 em andamento.** Regras de comissão, campanhas com prazo e histórico de alterações estão prontos no banco e no painel (tela Comissões), e o app Pro mostra a comissão e o valor líquido de cada atendimento. Falta o pagamento de serviços pelo app, com divisão automática no Mercado Pago.
+**Fase 1 em andamento.** Regras de comissão, campanhas com prazo e histórico de alterações estão prontos no banco e no painel (tela Comissões), e o app Pro mostra a comissão e o valor líquido de cada atendimento. O pagamento de serviços pelo app também está construído: o admin grava as credenciais do Mercado Pago na tela Pagamentos (guardadas criptografadas no cofre do banco, sem leitura de volta), cada profissional conecta a própria conta no app Pro e o cliente paga com Pix ou cartão na reserva, com a comissão separada pelo Mercado Pago. A migração 0020 e as funções aguardam aplicação; falta o teste com dinheiro real.
 
 **O que já está bem feito.** RLS em todas as tabelas; papel do usuário e campos do profissional travados por gatilho; o webhook do Mercado Pago confere o pagamento direto na API; exclusão de conta, política de privacidade e termos publicados; PWA e build das lojas (EAS) configurados.
 
@@ -342,7 +342,7 @@ Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas c
 | Sem trava de horário no banco | Dois clientes reservam o mesmo horário ao mesmo tempo | Trava por profissional e recusa de horário sobreposto no servidor | Média | Corrigido |
 | Função `enviar-push` sem autenticação | Qualquer pessoa aciona envios pendentes | Segredo compartilhado no cabeçalho | Média | Aberto |
 | 4 views SECURITY DEFINER e funções internas abertas a visitantes | Consultas ignoram as regras de acesso de quem pergunta | `security_invoker` nas views; revogar acesso anônimo | Média | Em correção |
-| Webhook do Mercado Pago não confere valor nem assinatura | Risco baixo hoje; obrigatório quando houver divisão de pagamento | Conferir valor pago e cabeçalho de assinatura | Média | Aberto |
+| Webhook do Mercado Pago não confere valor nem assinatura | Risco baixo hoje; obrigatório quando houver divisão de pagamento | Conferir valor pago (feito na 0020); falta conferir o cabeçalho de assinatura | Média | Em correção |
 | Bloqueio de senha vazada desligado; admin sem MFA | Conta de admin exposta a senha fraca | Plano Pro e MFA obrigatório no painel | Média | Em correção |
 | 25 políticas lentas, 160 sobrepostas e 17 chaves sem índice | Lentidão com volume | Reescrever políticas e criar índices | Baixa | Aberto |
 

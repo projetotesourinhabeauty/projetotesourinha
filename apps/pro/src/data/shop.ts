@@ -177,9 +177,13 @@ export async function cancelOrder(id: string): Promise<void> {
 export async function payOrder(orderId: string, retry = false): Promise<void> {
   if (!supabase) throw new Error('Pagamento online disponível só na versão conectada ao servidor.');
   if (retry) fail((await supabase.rpc('retry_my_payment', { p_order: orderId })).error);
-  const { data, error } = await supabase.functions.invoke('mp-pagar', {
-    body: { order_id: orderId, app: globalThis.location?.pathname?.startsWith('/profissional') ? 'pro' : 'cliente' },
-  });
+  await openMpCheckout({ order_id: orderId, app: globalThis.location?.pathname?.startsWith('/profissional') ? 'pro' : 'cliente' });
+}
+
+/** Pede o link à função mp-pagar ({ order_id } ou { booking_id }) e abre o checkout do Mercado Pago. */
+export async function openMpCheckout(body: Record<string, string>): Promise<void> {
+  if (!supabase) throw new Error('Pagamento online disponível só na versão conectada ao servidor.');
+  const { data, error } = await supabase.functions.invoke('mp-pagar', { body });
   if (error) {
     let msg = error.message;
     try {

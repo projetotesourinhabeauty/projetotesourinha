@@ -54,6 +54,8 @@ interface AppStore extends UserData {
   isFavorite: (professionalId: string) => boolean;
   createBooking: (b: Omit<Booking, 'id' | 'status' | 'createdAt'>) => Promise<Result<Booking>>;
   cancelBooking: (id: string) => void;
+  /** Recarrega os agendamentos do servidor (ex.: depois de voltar do pagamento). */
+  refreshBookings: () => Promise<void>;
   getAvailability: (professionalId: string, day: string) => Promise<Availability>;
   enroll: (courseId: string) => void;
   apply: (jobId: string) => void;
@@ -213,6 +215,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           service_id: b.serviceId,
           starts_at: toStartsAt(b.date, b.time),
           notes: b.notes ?? null,
+          payment_method: b.paymentMethod ?? 'local',
         })
         .select('*')
         .single();
@@ -230,6 +233,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, bookings: s.bookings.map((b) => (b.id === id ? { ...b, status: 'cancelado' } : b)) }));
     if (supabase && userId.current) void sync(() => supabase!.from('bookings').update({ status: 'cancelado' }).eq('id', id));
   }, [sync]);
+
+  const refreshBookings = useCallback(async () => {
+    if (!supabase || !userId.current) return;
+    const { data, error } = await supabase.from('bookings').select('*').eq('user_id', userId.current).order('starts_at', { ascending: false });
+    if (!error) setState((s) => ({ ...s, bookings: (data ?? []).map(toBooking) }));
+  }, []);
 
   const getAvailability = useCallback<AppStore['getAvailability']>(async (professionalId, day) => {
     const busy = new Set<string>();
@@ -281,12 +290,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isFavorite,
       createBooking,
       cancelBooking,
+      refreshBookings,
       getAvailability,
       enroll,
       apply,
       saveResume,
     }),
-    [state, ready, signIn, signInWithEmail, signUpWithEmail, signOut, updateUser, toggleFavorite, isFavorite, createBooking, cancelBooking, getAvailability, enroll, apply, saveResume],
+    [state, ready, signIn, signInWithEmail, signUpWithEmail, signOut, updateUser, toggleFavorite, isFavorite, createBooking, cancelBooking, refreshBookings, getAvailability, enroll, apply, saveResume],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
