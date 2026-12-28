@@ -166,6 +166,9 @@ export const toBooking = (r: Row): Booking => {
     status,
     createdAt: r.created_at,
     notes: r.notes ?? undefined,
+    price: r.price == null ? undefined : Number(r.price),
+    paymentMethod: r.payment_method === 'mercadopago' ? 'mercadopago' : 'local',
+    paymentStatus: r.payment_status ?? 'pendente',
   };
 };
 

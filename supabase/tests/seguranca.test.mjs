@@ -31,6 +31,11 @@ create function storage.foldername(name text) returns text[] language sql immuta
 grant usage on schema storage to anon, authenticated; grant select, insert, update, delete on storage.objects to authenticated; grant select on storage.buckets to anon, authenticated;
 create schema net;
 create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as $$ select 1::bigint $$;
+create schema vault; -- imitação do Vault do Supabase (sem criptografia; sem acesso para anon/authenticated, como lá)
+create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text, description text default '');
+create view vault.decrypted_secrets as select id, name, secret as decrypted_secret, description from vault.secrets;
+create function vault.create_secret(new_secret text, new_name text default null, new_description text default '', new_key_id uuid default null) returns uuid language sql as $$ insert into vault.secrets (secret, name, description) values (new_secret, new_name, new_description) returning id $$;
+create function vault.update_secret(secret_id uuid, new_secret text default null, new_name text default null, new_description text default null, new_key_id uuid default null) returns void language sql as $$ update vault.secrets set secret = coalesce(new_secret, secret), name = coalesce(new_name, name), description = coalesce(new_description, description) where id = secret_id $$;
 create schema cron;
 create table cron.job (jobid serial primary key, jobname text, schedule text, command text);
 create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as $$ insert into cron.job (jobname, schedule, command) values (job_name, schedule, command) returning jobid::bigint $$;
@@ -238,6 +243,115 @@ r = await as(A, `select * from public.commission_preview('${ANA}', '${CORTE}')`)
 check('admin usa o simulador', r.ok && Number(r.rows[0]?.percent) === 5, r.ok ? `${r.rows[0]?.percent}%` : r.error);
 r = await as(C, `select * from public.commission_rule_for('${ANA}', '${CORTE}')`);
 check('função interna de comissão fechada para a API', !r.ok, r.error);
+
+// 14. Pagamento dos serviços (0020): credenciais no cofre, conta do profissional e situação do pagamento
+const asService = async (sql) => {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role service_role;`);
+  try {
+    return { ok: true, rows: (await db.query(sql)).rows };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  } finally {
+    await db.exec('reset role;');
+  }
+};
+const TOKEN = 'APP_USR-1234567890123456-122812-abcdef0123456789abcdef0123456789-99887766';
+const PRO_TOKEN = 'APP_USR-9999999999999999-122812-procontaprocontaprocontaprocont-11223344';
+
+r = await as(C, `select public.admin_save_payment_settings(p_access_token => '${TOKEN}')`);
+check('cliente não grava o token do Mercado Pago', !r.ok, r.error);
+r = await as(P, `select public.admin_save_payment_settings(p_access_token => '${TOKEN}')`);
+check('profissional não grava o token do Mercado Pago', !r.ok, r.error);
+r = await as(A, `select public.admin_save_payment_settings(p_access_token => 'abc123')`);
+check('token em formato errado é recusado', !r.ok && /Access Token inválido/.test(r.error), r.error);
+r = await as(A, `select public.admin_save_payment_settings(p_access_token => '${TOKEN}', p_client_id => '1234567890123456', p_client_secret => 'SeGrEdO0123456789abcdefXYZ')`);
+check('admin grava o token, o Client ID e o Client Secret', r.ok, r.error);
+r = await as(A, `select * from public.payment_settings`);
+const ps = r.rows?.[0];
+check('painel mostra só o começo e o fim do token', r.ok && ps.mp_token_hint === 'APP_USR-…7766' && ps.mp_token_live === true && !JSON.stringify(ps).includes(TOKEN),
+  r.ok ? `${ps.mp_token_hint}, produção: ${ps.mp_token_live}` : r.error);
+r = await as(A, `select decrypted_secret from vault.decrypted_secrets`);
+check('nem o admin lê o cofre', !r.ok, r.error);
+r = await as(A, `select * from public.mp_platform_credentials()`);
+check('nem o admin lê o token pela API', !r.ok, r.error);
+r = await asService(`select * from public.mp_platform_credentials()`);
+check('Edge Function (service role) lê as credenciais', r.ok && r.rows[0].access_token === TOKEN && r.rows[0].client_id === '1234567890123456',
+  r.ok ? 'ok' : r.error);
+const payAudit = (await db.query(`select actor_name, after from public.audit_log where table_name = 'payment_settings'`)).rows;
+check('troca de token fica no histórico, sem o token', payAudit.length >= 1 && payAudit.every((x) => x.actor_name === 'Admin Teste') && !JSON.stringify(payAudit).includes(TOKEN),
+  `${payAudit.length} registro(s)`);
+
+r = await as(C, `select * from public.booking_payment_options('${ANA}')`);
+check('sem conta conectada, o profissional só recebe no local', r.ok && r.rows[0].online === false && r.rows[0].pay_local === true, JSON.stringify(r.rows ?? r.error));
+const bookPay = (uid, h, method, extra = '') => as(uid, `insert into public.bookings (user_id, professional_id, service_id, starts_at, payment_method${extra ? ', payment_status, paid_amount' : ''})
+  values ('${uid}', '${ANA}', '${CORTE}', ${slot(h)}, '${method}'${extra}) returning id, payment_method, payment_status, paid_amount, commission_amount`);
+r = await bookPay(C, 40, 'mercadopago');
+check('não dá para pagar pelo app quem não conectou o Mercado Pago', !r.ok && /ainda não recebe/.test(r.error), r.error);
+
+r = await as(P, `select public.mp_oauth_state_new('${ANA}')`);
+check('profissional não cria pedido de conexão direto no banco', !r.ok, r.error);
+r = await asService(`select public.mp_oauth_state_new('${ANA}') s`);
+const st = r.rows?.[0]?.s;
+r = await asService(`select public.mp_oauth_state_take('${st}') p`);
+const taken = r.rows?.[0]?.p;
+r = await asService(`select public.mp_oauth_state_take('${st}') p`);
+check('código de conexão vale uma vez só', taken === ANA && r.rows?.[0]?.p === null, `${taken} / ${r.rows?.[0]?.p}`);
+r = await as(P, `select public.mp_account_save('${ANA}', '555', 'ANA_MP', true, '${PRO_TOKEN}', 'TG-refresh', 15552000)`);
+check('profissional não grava token de conta direto no banco', !r.ok, r.error);
+r = await asService(`select public.mp_account_save('${ANA}', '555', 'ANA_MP', true, '${PRO_TOKEN}', 'TG-refresh', 15552000)`);
+check('Edge Function grava a conta conectada', r.ok, r.error);
+r = await as(P, `select * from public.mp_accounts`);
+check('profissional vê a própria conexão (sem token)', r.ok && r.rows.length === 1 && r.rows[0].nickname === 'ANA_MP' && !JSON.stringify(r.rows).includes(PRO_TOKEN), r.error);
+r = await as(C, `select count(*)::int n from public.mp_accounts`);
+check('cliente não vê contas do Mercado Pago', r.ok && r.rows[0].n === 0, r.error);
+r = await as(P, `select * from public.mp_pro_credentials('${ANA}')`);
+check('profissional não lê o próprio token pela API', !r.ok, r.error);
+
+r = await bookPay(C, 42, 'mercadopago', `, 'aprovado', 80`);
+const bp = r.rows?.[0];
+check('reserva paga pelo app começa pendente, mesmo se o app mandar "aprovado"',
+  r.ok && bp.payment_method === 'mercadopago' && bp.payment_status === 'pendente' && bp.paid_amount === null && Number(bp.commission_amount) === 2,
+  r.ok ? `${bp.payment_method}/${bp.payment_status}, comissão R$ ${bp.commission_amount}` : r.error);
+r = await as(C, `update public.bookings set payment_status = 'aprovado' where id = '${bp?.id}'`);
+check('cliente não marca o pagamento como aprovado', !r.ok, r.error);
+r = await as(P, `update public.bookings set payment_status = 'aprovado' where id = '${bp?.id}'`);
+check('profissional não marca o pagamento como aprovado', !r.ok, r.error);
+r = await as(A, `update public.bookings set payment_status = 'aprovado' where id = '${bp?.id}'`);
+check('nem o admin marca o pagamento como aprovado', !r.ok, r.error);
+r = await as(C, `select public.mp_booking_payment_update('${bp?.id}', 'approved', '1', 80)`);
+check('cliente não chama a confirmação do Mercado Pago', !r.ok, r.error);
+r = await asService(`select public.mp_booking_payment_update('${bp?.id}', 'approved', '123', 1) x`);
+const still = (await db.query(`select payment_status from public.bookings where id = '${bp?.id}'`)).rows[0];
+check('pagamento com valor menor que o preço não aprova', r.ok && /menor/.test(r.rows[0].x) && still.payment_status === 'pendente', r.ok ? r.rows[0].x : r.error);
+r = await asService(`select public.mp_booking_payment_update('${bp?.id}', 'approved', '124', 80) x`);
+const paid = (await db.query(`select payment_status, paid_amount, payment_ref from public.bookings where id = '${bp?.id}'`)).rows[0];
+check('Mercado Pago aprova e o agendamento fica pago', r.ok && paid.payment_status === 'aprovado' && Number(paid.paid_amount) === 80 && paid.payment_ref === '124',
+  r.ok ? `${paid.payment_status}, R$ ${paid.paid_amount}` : r.error);
+r = await as(C, `update public.bookings set status = 'cancelado' where id = '${bp?.id}'`);
+check('cliente não cancela sozinho um horário já pago', !r.ok && /já foi pago/.test(r.error), r.error);
+
+r = await bookPay(C, 44, 'mercadopago');
+const bp2 = r.rows?.[0];
+await asService(`select public.mp_booking_payment_update('${bp2?.id}', 'rejected', '200', 80)`);
+r = await as(C, `select public.retry_my_booking_payment('${bp2?.id}')`);
+const retried = (await db.query(`select payment_status from public.bookings where id = '${bp2?.id}'`)).rows[0];
+check('cartão recusado: cliente tenta pagar de novo', r.ok && retried.payment_status === 'pendente', r.ok ? retried.payment_status : r.error);
+r = await as(C, `update public.bookings set status = 'cancelado' where id = '${bp2?.id}'`);
+check('cliente ainda cancela horário que não foi pago', r.ok, r.error);
+
+r = await as(A, `select public.admin_save_payment_settings(p_allow_pay_local => false)`);
+r = await bookPay(C, 46, 'local');
+check('admin pode exigir pagamento pelo app de quem já recebe por ele', !r.ok && /recebe pelo app/.test(r.error), r.error);
+r = await as(P, `insert into public.bookings (professional_id, service_id, starts_at, source, client_name, duration_min, price, payment_method)
+  values ('${ANA}', '${CORTE}', ${slot(48)}, 'encaixe', 'Balcão', 30, 50, 'mercadopago') returning payment_method`);
+check('encaixe continua pago no local', r.ok && r.rows[0].payment_method === 'local', r.error);
+await as(A, `select public.admin_save_payment_settings(p_allow_pay_local => true)`);
+
+r = await as(P, `select public.mp_disconnect_me()`);
+const gone = (await db.query(`select (select count(*)::int from public.mp_accounts) n, (select secret from vault.secrets where name = 'mp_pro_access:${ANA}') s`)).rows[0];
+check('profissional desconecta e o token sai do cofre', r.ok && gone.n === 0 && gone.s === '', r.ok ? `${gone.n} conta(s)` : r.error);
+r = await as(C, `select public.mp_disconnect_me()`);
+check('cliente não usa a desconexão', !r.ok, r.error);
 
 const failed = results.filter((x) => !x.pass).length;
 console.log(`\n${results.length - failed}/${results.length} verificações passaram`);

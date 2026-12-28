@@ -12,12 +12,20 @@ import { colors, spacing } from '@/theme';
 import { READING_MAX } from '@/lib/responsive';
 
 export default function BookingSuccess() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, payError } = useLocalSearchParams<{ id: string; payError?: string }>();
   const { bookings } = useApp();
   const insets = useSafeAreaInsets();
   const booking = bookings.find((b) => b.id === id);
   const pro = booking && findProfessional(booking.professionalId);
   const service = booking && findService(booking.serviceId);
+  const online = booking?.paymentMethod === 'mercadopago';
+  const paid = booking?.paymentStatus === 'aprovado';
+  const price = formatPrice(booking?.price ?? service?.priceFrom ?? 0);
+  const payLine = !online
+    ? `${booking?.price != null ? price : `A partir de ${price}`} · pague no local`
+    : paid
+      ? `${price} · pago pelo app`
+      : `${price} · pagamento pelo app pendente`;
   const scale = useRef(new Animated.Value(0.3)).current;
   const fade = useRef(new Animated.Value(0)).current;
 
@@ -41,7 +49,13 @@ export default function BookingSuccess() {
         </Animated.View>
         <Animated.View style={{ opacity: fade, alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch' }}>
           <Text variant="title1" align="center">Horário confirmado!</Text>
-          <Text variant="callout" color={colors.textSecondary} align="center">Enviaremos um lembrete antes do seu atendimento.</Text>
+          <Text variant="callout" color={colors.textSecondary} align="center">
+            {online && !paid
+              ? payError
+                ? `Não abrimos o pagamento: ${payError} Você pode pagar em Agendamentos.`
+                : 'Se ainda não concluiu o pagamento, é só tocar em "Pagar agora" em Agendamentos.'
+              : 'Enviaremos um lembrete antes do seu atendimento.'}
+          </Text>
           {booking && pro && service && (
             <Card style={{ alignSelf: 'stretch', marginTop: spacing.xl, gap: spacing.md }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -56,7 +70,7 @@ export default function BookingSuccess() {
                 ['calendar-outline', formatDayLong(booking.date)],
                 ['time-outline', `${booking.time} · ${formatDuration(service.durationMin)}`],
                 ['location-outline', pro.neighborhood],
-                ['cash-outline', `A partir de ${formatPrice(service.priceFrom)} · pague no local`],
+                ['cash-outline', payLine],
               ].map(([icon, label]) => (
                 <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
                   <Icon name={icon as never} size={18} color={colors.brand} />

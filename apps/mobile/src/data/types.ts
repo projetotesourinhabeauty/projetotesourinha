@@ -102,7 +102,15 @@ export interface Booking {
   status: BookingStatus;
   createdAt: string;
   notes?: string;
+  /** Preço gravado pelo servidor na reserva. */
+  price?: number;
+  /** Como o cliente paga: no local ou pelo app (Mercado Pago). */
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
 }
+
+export type PaymentMethod = 'local' | 'mercadopago';
+export type PaymentStatus = 'pendente' | 'aprovado' | 'recusado' | 'estornado';
 
 export interface UserProfile {
   name: string;

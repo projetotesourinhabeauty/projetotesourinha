@@ -1,6 +1,8 @@
 import { Icon } from '@/components/icon';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,6 +11,7 @@ import { Avatar, Badge, ListGroup, ListRow, PressableScale, Text } from '@/compo
 import { association } from '@/data/catalog';
 import { deleteMyAccount, openPrivacy, openTerms } from '@/lib/account';
 import { confirm, notify } from '@/lib/confirm';
+import { getMpAccount, type MpAccount } from '@/pro/payments';
 import { WEEKDAY_ABBR } from '@/pro/time';
 import { usePro } from '@/store/pro-store';
 import { colors, radius, spacing } from '@/theme';
@@ -16,7 +19,9 @@ import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function Profile() {
   const insets = useSafeAreaInsets();
-  const { profile, rating, reviews, services, week, timeOff, signOut } = usePro();
+  const { profile, rating, reviews, services, week, timeOff, signOut, remote } = usePro();
+  const [mp, setMp] = useState<MpAccount | null>(null);
+  useFocusEffect(useCallback(() => { if (remote) void getMpAccount().then(setMp); }, [remote]));
   if (!profile) return null;
   const days = week.filter((d) => d.enabled).map((d) => WEEKDAY_ABBR[d.weekday]).join(', ');
   const missingBio = !profile.bio.trim();
@@ -71,6 +76,13 @@ export default function Profile() {
             <ListRow icon="time-outline" title="Horários e folgas" subtitle={days || 'Nenhum dia de atendimento'} value={timeOff.length ? `${timeOff.length} bloqueio${timeOff.length > 1 ? 's' : ''}` : undefined} onPress={() => router.push('/hours')} />
             <ListRow icon="cut-outline" title="Serviços e preços" value={String(services.length)} onPress={() => router.push('/(tabs)/services')} />
             <ListRow icon="star-outline" title="Avaliações" value={String(reviews.length)} onPress={() => router.push('/reviews')} />
+            <ListRow
+              icon="wallet-outline"
+              title="Receber pelo app"
+              subtitle={mp ? `Mercado Pago conectado${mp.nickname ? ` · ${mp.nickname}` : ''}` : 'Conecte seu Mercado Pago e receba com Pix ou cartão'}
+              value={mp ? undefined : 'Conectar'}
+              onPress={() => router.push('/payments')}
+            />
           </ListGroup>
 
           <ListGroup title="Conta">

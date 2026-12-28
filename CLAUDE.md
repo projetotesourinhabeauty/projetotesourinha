@@ -17,7 +17,7 @@ Marketplace de beleza e cuidados pessoais ligado à Associação Tesourinha: cli
 | `apps/admin` | Painel web da equipe Tesourinha e dos professores | React + Vite |
 | `apps/landing` | Site institucional | Vite |
 | `supabase/migrations` | Banco: tabelas, RLS, gatilhos, funções (`NNNN_descricao.sql`) | Postgres 17 |
-| `supabase/functions` | Edge Functions `enviar-push`, `mp-pagar`, `mp-webhook` | Deno |
+| `supabase/functions` | Edge Functions `enviar-push`, `mp-pagar`, `mp-webhook`, `mp-conectar`, `mp-testar` (código comum em `_shared/mp.ts`) | Deno |
 | `supabase/tests` | Testes de segurança do banco em PGlite, sem Docker | Node |
 | `scripts/build-vercel.mjs` | Monta o site único: `/`, `/app`, `/profissional`, `/admin` (PWA) | Node |
 
@@ -66,7 +66,7 @@ node scripts/build-vercel.mjs           # saída em dist/
 - Funções `security definer` sempre com `set search_path = public` e `revoke execute ... from public, anon` quando não forem públicas.
 - A chave `service_role` nunca vai para apps, painel ou site; só para Edge Functions.
 - Arquivos privados saem por link assinado. O bucket `materiais` é privado desde a 0017: use `materialUrl` (`apps/mobile/src/lib/materials.ts`) e `materialLink` (`apps/admin/src/data/academic.ts`).
-- Segredos (`MP_ACCESS_TOKEN`, `SITE_URL` etc.) ficam nos segredos das Edge Functions, nunca no repositório.
+- Segredos nunca vão para o repositório. As credenciais do Mercado Pago (Access Token, Client Secret) são gravadas pelo admin no painel (tela Pagamentos) e ficam no Vault do Supabase; só funções `service_role` as leem, e a API nunca devolve o valor. Tokens dos profissionais (OAuth) também ficam no Vault. `SITE_URL` e, como reserva, `MP_ACCESS_TOKEN` ficam nos segredos das Edge Functions.
 
 ## Variáveis de ambiente
 

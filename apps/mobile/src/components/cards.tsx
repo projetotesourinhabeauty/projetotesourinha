@@ -88,12 +88,23 @@ export function JobRow({ job }: { job: Job }) {
   );
 }
 
-export function BookingCard({ booking, onCancel }: { booking: Booking; onCancel?: () => void }) {
+const PAY_BADGE = {
+  pendente: { label: 'PAGAMENTO PENDENTE', tone: 'brand' },
+  aprovado: { label: 'PAGO PELO APP', tone: 'success' },
+  recusado: { label: 'PAGAMENTO RECUSADO', tone: 'danger' },
+  estornado: { label: 'PAGAMENTO DEVOLVIDO', tone: 'neutral' },
+} as const;
+
+export function BookingCard({ booking, onCancel, onPay, paying }: { booking: Booking; onCancel?: () => void; onPay?: () => void; paying?: boolean }) {
   const pro = findProfessional(booking.professionalId);
   const service = findService(booking.serviceId);
   if (!pro || !service) return null;
   const { day, month, weekday } = dayParts(booking.date);
   const cancelled = booking.status === 'cancelado';
+  const online = booking.paymentMethod === 'mercadopago';
+  const paid = online && booking.paymentStatus === 'aprovado';
+  const canPay = online && !cancelled && booking.status === 'confirmado' && (booking.paymentStatus === 'pendente' || booking.paymentStatus === 'recusado');
+  const pay = online && !cancelled ? PAY_BADGE[booking.paymentStatus ?? 'pendente'] : null;
   return (
     <View style={{ backgroundColor: colors.surface, borderRadius: radius.xl, overflow: 'hidden', ...shadow.card, opacity: cancelled ? 0.6 : 1 }}>
       <View style={{ flexDirection: 'row', padding: spacing.lg, gap: spacing.lg, alignItems: 'center' }}>
@@ -106,13 +117,30 @@ export function BookingCard({ booking, onCancel }: { booking: Booking; onCancel?
           <Text variant="headline">{service.name}</Text>
           <Text variant="footnote" color={colors.textSecondary}>com {pro.name} · {formatDuration(service.durationMin)}</Text>
           <Text variant="footnote" color={colors.textSecondary} style={{ textTransform: 'capitalize' }}>{weekday} · {pro.neighborhood}</Text>
-          <View style={{ marginTop: 4 }}>
+          <View style={{ marginTop: 4, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {cancelled ? <Badge label="CANCELADO" tone="danger" /> : booking.status === 'concluido' ? <Badge label="CONCLUÍDO" tone="neutral" /> : <Badge label="CONFIRMADO" tone="success" icon="checkmark" />}
+            {pay && <Badge label={pay.label} tone={pay.tone} />}
           </View>
         </View>
         <Avatar name={pro.name} color={pro.avatarColor} uri={pro.imageUrl} size={40} />
       </View>
-      {booking.status === 'confirmado' && onCancel && (
+      {canPay && onPay && (
+        <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }}>
+          <Button
+            title={booking.paymentStatus === 'recusado' ? 'Tentar pagar de novo' : 'Pagar agora · Pix ou cartão'}
+            icon="wallet-outline"
+            size="md"
+            loading={paying}
+            onPress={onPay}
+          />
+        </View>
+      )}
+      {booking.status === 'confirmado' && paid && (
+        <View style={{ borderTopWidth: 1, borderTopColor: colors.separator, padding: spacing.md }}>
+          <Text variant="footnote" color={colors.textSecondary} align="center">Já pago pelo app. Para remarcar ou cancelar, fale com o profissional.</Text>
+        </View>
+      )}
+      {booking.status === 'confirmado' && !paid && onCancel && (
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.separator }}>
           <PressableScale
             style={{ flex: 1, paddingVertical: 12, alignItems: 'center' }}

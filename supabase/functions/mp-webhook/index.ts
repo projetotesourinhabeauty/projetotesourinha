@@ -1,16 +1,16 @@
-// Edge Function "mp-webhook": recebe os avisos do Mercado Pago e confirma o pagamento do pedido.
-// Não confia no conteúdo do aviso: consulta o pagamento direto na API do Mercado Pago (com o
-// MP_ACCESS_TOKEN) e só então atualiza o pedido pela função mp_payment_update (migração 0016).
-import { createClient } from 'npm:@supabase/supabase-js@2';
+// Edge Function "mp-webhook": recebe os avisos do Mercado Pago e confirma o pagamento.
+// Não confia no conteúdo do aviso: consulta o pagamento direto na API do Mercado Pago e confere
+// referência e valor antes de atualizar o banco.
+//
+//  * Agendamento (?booking=<id>): consulta com o token do profissional e chama
+//    mp_booking_payment_update (migração 0020).
+//  * Pedido da loja: consulta com o token da plataforma e chama mp_payment_update (migração 0016).
+import { mpGet, platform, proToken, service } from '../_shared/mp.ts';
 
-const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-  auth: { persistSession: false },
-});
+const UUID = /^[0-9a-f-]{36}$/i;
+const text = (body: string, status = 200) => new Response(body, { status });
 
 Deno.serve(async (req) => {
-  const token = Deno.env.get('MP_ACCESS_TOKEN');
-  if (!token) return new Response('not configured', { status: 503 });
-
   const url = new URL(req.url);
   let body: Record<string, any> = {};
   try {
@@ -20,18 +20,59 @@ Deno.serve(async (req) => {
   }
   const topic = body.type ?? body.topic ?? url.searchParams.get('type') ?? url.searchParams.get('topic');
   const id = String(body.data?.id ?? url.searchParams.get('data.id') ?? url.searchParams.get('id') ?? '');
-  if (topic !== 'payment' || !/^\d+$/.test(id)) return new Response('ignored', { status: 200 });
+  if (topic !== 'payment' || !/^\d+$/.test(id)) return text('ignored');
 
-  const res = await fetch(`https://api.mercadopago.com/v1/payments/${id}`, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) return new Response('payment lookup failed', { status: 502 }); // o Mercado Pago tenta de novo
-  const p = await res.json();
-  const order = String(p.external_reference ?? '');
-  if (!/^[0-9a-f-]{36}$/i.test(order)) return new Response('no order', { status: 200 });
+  const booking = url.searchParams.get('booking') ?? '';
+  if (UUID.test(booking)) return bookingPayment(booking, id);
+  return orderPayment(id);
+});
 
-  const { error } = await sb.rpc('mp_payment_update', { p_order: order, p_status: p.status, p_payment_id: String(p.id) });
+async function bookingPayment(bookingId: string, paymentId: string) {
+  const { data: b } = await service.from('bookings').select('id, professional_id').eq('id', bookingId).maybeSingle();
+  if (!b) return text('no booking');
+  const token = await proToken(b.professional_id);
+  if (!token) return text('professional not connected', 503); // o Mercado Pago tenta de novo
+
+  const p = await mpGet(`/v1/payments/${paymentId}`, token);
+  if (!p.ok) return p.status === 404 ? text('unknown payment') : text('payment lookup failed', 502); // 502: o Mercado Pago tenta de novo
+  if (String(p.body?.external_reference ?? '') !== `booking:${bookingId}`) return text('reference mismatch');
+
+  const { data, error } = await service.rpc('mp_booking_payment_update', {
+    p_booking: bookingId,
+    p_status: p.body.status,
+    p_payment_id: String(p.body.id),
+    p_amount: Number(p.body.transaction_amount ?? 0),
+  });
+  if (error) {
+    console.error('mp_booking_payment_update', error.message);
+    return text('error', 500);
+  }
+  if (data !== 'aprovado' && data !== 'sem mudança') console.log('agendamento', bookingId, data);
+  return text('ok');
+}
+
+async function orderPayment(paymentId: string) {
+  const { accessToken } = await platform();
+  if (!accessToken) return text('not configured', 503);
+
+  const p = await mpGet(`/v1/payments/${paymentId}`, accessToken);
+  if (!p.ok) return p.status === 404 ? text('unknown payment') : text('payment lookup failed', 502); // 502: o Mercado Pago tenta de novo
+  const order = String(p.body?.external_reference ?? '');
+  if (!UUID.test(order)) return text('no order');
+
+  if (p.body.status === 'approved') {
+    const { data: o } = await service.from('orders').select('total').eq('id', order).maybeSingle();
+    if (!o) return text('no order');
+    if (Number(p.body.transaction_amount ?? 0) + 0.01 < Number(o.total)) {
+      console.error('pedido', order, 'valor pago menor que o total');
+      return text('amount mismatch');
+    }
+  }
+
+  const { error } = await service.rpc('mp_payment_update', { p_order: order, p_status: p.body.status, p_payment_id: String(p.body.id) });
   if (error) {
     console.error('mp_payment_update', error.message);
-    return new Response('error', { status: 500 });
+    return text('error', 500);
   }
-  return new Response('ok', { status: 200 });
-});
+  return text('ok');
+}

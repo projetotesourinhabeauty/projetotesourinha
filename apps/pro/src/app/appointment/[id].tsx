@@ -34,6 +34,11 @@ export default function AppointmentDetail() {
   const started = isPast(appt.date, appt.time);
   const open = appt.status === 'confirmado';
   const first = appt.clientName.split(' ')[0];
+  const paidOnline = appt.paymentMethod === 'mercadopago' && appt.paymentStatus === 'aprovado';
+  const payText =
+    appt.source !== 'app' || appt.paymentMethod !== 'mercadopago'
+      ? 'No local'
+      : { pendente: 'Pelo app · aguardando', aprovado: 'Pago pelo app', recusado: 'Pelo app · recusado', estornado: 'Devolvido ao cliente' }[appt.paymentStatus ?? 'pendente'];
   const history = appointments.filter((a) => a.clientName === appt.clientName && a.id !== appt.id && a.status === 'concluido');
 
   const change = (status: AppointmentStatus) => {
@@ -80,6 +85,12 @@ export default function AppointmentDetail() {
               />,
               <ListRow key="liquido" icon="wallet-outline" title="Você recebe" value={formatPrice(appt.price - (appt.commissionAmount ?? 0))} />,
           ]}
+          <ListRow
+            icon="cash-outline"
+            title="Pagamento"
+            subtitle={paidOnline ? 'O valor já está na sua conta do Mercado Pago, com a comissão descontada.' : undefined}
+            value={payText}
+          />
           {appt.notes ? <ListRow icon="document-text-outline" title="Observações" subtitle={appt.notes} /> : null}
         </ListGroup>
 
@@ -94,10 +105,17 @@ export default function AppointmentDetail() {
             variant="ghost"
             icon="close-circle-outline"
             onPress={() =>
-              confirm('Cancelar atendimento?', `Avise ${first} pelo WhatsApp para remarcar. O horário volta a ficar livre.`, 'Cancelar atendimento', () => {
-                change('cancelado');
-                router.back();
-              })
+              confirm(
+                'Cancelar atendimento?',
+                paidOnline
+                  ? `${first} já pagou pelo app. Ao cancelar, devolva o valor pelo seu Mercado Pago (Atividade › este pagamento › Devolver) e avise pelo WhatsApp.`
+                  : `Avise ${first} pelo WhatsApp para remarcar. O horário volta a ficar livre.`,
+                'Cancelar atendimento',
+                () => {
+                  change('cancelado');
+                  router.back();
+                },
+              )
             }
             style={{ marginTop: -spacing.md }}
           />
