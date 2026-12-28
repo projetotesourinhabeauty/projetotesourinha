@@ -554,6 +554,113 @@ check('admin vê os totais por parceiro', r.ok && tot?.atendimentos === 3 && n(t
 r = await as(A, `select count(*)::int n from public.partner_statement('${ANA}', ${win})`);
 check('admin abre o extrato de um parceiro', r.ok && r.rows[0].n === 3, r.error);
 
+// 17. Aviso antecipado de mudança na comissão (0023)
+// Estado vindo da seção 13: padrão 10%, "Acordo Ana" 5% com teto R$ 2, campanha já encerrada.
+const su = `reset role; select set_config('request.jwt.claim.sub', '', false);`;
+const notices = async (extra = '') =>
+  (await db.query(`select * from public.commission_notices where professional_id = '${ANA}' ${extra} order by created_at desc, id`)).rows;
+const proNotes = async () =>
+  (await db.query(`select title, body from public.notifications where user_id = '${P}' and kind = 'comissao' order by created_at desc`)).rows;
+
+r = await as(P, `select public.admin_save_commission_notice(0)`);
+check('profissional não muda o prazo do aviso', !r.ok, r.error);
+r = await as(A, `select public.admin_save_commission_notice(200)`);
+check('prazo do aviso tem limite', !r.ok && /0 a 180/.test(r.error), r.error);
+r = await as(A, `select public.admin_save_commission_notice(30)`);
+r = await as(P, `select public.commission_notice_days() d`);
+check('prazo padrão de 30 dias, visível no app Pro', r.ok && r.rows[0].d === 30, r.ok ? `${r.rows[0].d} dias` : r.error);
+
+const rule8 = (start) => `{"name":"Acordo novo Ana","kind":"regra","scope":"parceiro","professional_id":"${ANA}","percent":8,"active":true${start ? `,"starts_at":"${start}"` : ''}}`;
+await db.exec(`${su} insert into public.push_tokens (token, user_id, app) values ('ExponentPushToken[pro-ana]', '${P}', 'pro') on conflict do nothing;`);
+const before17 = (await notices()).length;
+r = await as(P, `select * from public.admin_commission_impact('${rule8()}'::jsonb)`);
+check('só o admin vê o impacto antes de salvar', !r.ok, r.error);
+r = await as(A, `select * from public.admin_commission_impact('${rule8()}'::jsonb)`);
+let imp = r.rows?.find((x) => x.professional_id === ANA);
+check('painel mostra o aumento antes de salvar, com alerta de prazo', r.ok && imp?.kind === 'aumento' && n(imp.old_percent) === 5 && n(imp.new_percent) === 8 && imp.short_notice === true && imp.notice_days === 30,
+  JSON.stringify(imp ?? r.error));
+check('ver o impacto não envia aviso', (await notices()).length === before17);
+
+const in40 = (await db.query(`select (now() + interval '40 days')::text t`)).rows[0].t;
+r = await as(A, `insert into public.commission_rules (name, kind, scope, professional_id, percent, starts_at) values ('Acordo novo Ana', 'regra', 'parceiro', '${ANA}', 8, '${in40}') returning id`);
+const r8 = r.rows?.[0]?.id;
+let nt = (await notices())[0];
+check('aumento com 40 dias gera aviso dentro do prazo', r.ok && nt?.rule_id === r8 && nt.kind === 'aumento' && n(nt.old_percent) === 5 && n(nt.new_percent) === 8 && nt.short_notice === false,
+  JSON.stringify(nt ?? r.error));
+let pn = (await proNotes())[0];
+check('profissional recebe o aviso no app com as taxas e a data', pn?.title === 'Mudança na comissão' && /^A partir de \d\d\/\d\d\/\d{4}, a comissão Tesourinha sobre seus serviços passa de 5% para 8%/.test(pn.body) && /Reservas já feitas mantêm/.test(pn.body),
+  pn?.body);
+const pushed = (await db.query(`select count(*)::int n from net.calls c join public.notifications x on x.id::text = c.body->>'id'
+  where x.user_id = '${P}' and x.kind = 'comissao' and c.url like '%/enviar-push'`)).rows[0].n;
+check('aviso de comissão vai também por push', pushed >= 1, `${pushed} push(es)`);
+
+r = await as(A, `update public.commission_rules set starts_at = now() + interval '3 days' where id = '${r8}'`);
+const all8 = await notices(`and rule_id = '${r8}'`);
+check('antecipar o aumento substitui o aviso anterior e marca "em cima da hora"',
+  r.ok && all8.length === 2 && all8.filter((x) => x.superseded_at).length === 1 && all8.find((x) => !x.superseded_at)?.short_notice === true,
+  JSON.stringify(all8.map((x) => [x.short_notice, !!x.superseded_at])));
+
+const cntName = (await notices()).length;
+r = await as(A, `update public.commission_rules set name = 'Acordo Ana 2027', notes = 'renomeado' where id = '${r8}'`);
+check('mudar só o nome não gera aviso', r.ok && (await notices()).length === cntName);
+
+r = await as(A, `insert into public.commission_rules (name, kind, scope, percent, starts_at, ends_at)
+  values ('Dia sem taxa', 'campanha', 'global', 0, now() + interval '1 day', now() + interval '2 days') returning id`);
+const dz = r.rows?.[0]?.id;
+nt = (await notices(`and rule_id = '${dz}'`))[0];
+pn = (await proNotes())[0];
+check('campanha de 0% avisa a redução com início e fim', r.ok && nt?.kind === 'reducao' && n(nt.new_percent) === 0 && nt.ends_at !== null && pn?.title === 'Comissão menor' && /^De \d\d\/\d\d\/\d{4} a \d\d\/\d\d\/\d{4}/.test(pn.body),
+  pn?.body ?? r.error);
+const others = (await db.query(`select count(distinct professional_id)::int n from public.commission_notices where rule_id = '${dz}'`)).rows[0].n;
+check('campanha para toda a plataforma avisa todos os profissionais ativos', others >= 2, `${others} profissional(is)`);
+
+r = await as(A, `delete from public.commission_rules where id = '${r8}'`);
+const after8 = await notices(`and rule_id = '${r8}'`);
+const back = after8.find((x) => !x.superseded_at);
+pn = (await proNotes())[0];
+check('excluir o aumento antes de valer avisa que a taxa continua', r.ok && pn?.title === 'Aviso de comissão atualizado' && back?.kind === 'reducao' && n(back.old_percent) === 8 && n(back.new_percent) === 5 && after8.filter((x) => !x.superseded_at).length === 1,
+  JSON.stringify(after8.map((x) => [x.kind, x.old_percent, x.new_percent, !!x.superseded_at])));
+
+r = await as(A, `update public.commission_rules set max_amount = null where name = 'Acordo Ana'`);
+pn = (await proNotes())[0];
+check('tirar o teto conta como aumento e explica o teto', r.ok && /o teto da comissão Tesourinha sobre .* muda de R\$ 2,00 para sem teto/.test(pn?.body ?? ''), pn?.body ?? r.error);
+
+// Lembrete 7 dias antes
+r = await as(A, `insert into public.commission_rules (name, kind, scope, professional_id, percent, starts_at) values ('Reajuste Ana', 'regra', 'parceiro', '${ANA}', 9, now() + interval '5 days') returning id`);
+const rj = r.rows?.[0]?.id;
+await db.exec(`${su} update public.commission_notices set created_at = now() - interval '25 days' where rule_id = '${rj}';`);
+r = await as(C, `select public.remind_commission_increases()`);
+check('cliente não dispara os lembretes', !r.ok, r.error);
+await db.exec(su);
+const sent = (await db.query(`select public.remind_commission_increases() n`)).rows[0].n;
+pn = (await proNotes())[0];
+check('lembrete sai 7 dias antes do aumento', sent >= 1 && /^Lembrete: comissão muda em/.test(pn?.title ?? ''), `${sent} lembrete(s) · ${pn?.title}`);
+const again = (await db.query(`select public.remind_commission_increases() n`)).rows[0].n;
+check('lembrete não se repete', again === 0, `${again}`);
+check('tarefa diária de lembrete agendada', (await db.query(`select count(*)::int n from cron.job where jobname = 'lembrete-comissao'`)).rows[0].n === 1);
+
+// Quem vê o quê
+r = await as(P, `select count(*)::int n from public.commission_notices where professional_id <> '${ANA}'`);
+check('profissional só vê os próprios avisos', r.ok && r.rows[0].n === 0, r.ok ? `${r.rows[0].n}` : r.error);
+r = await as(C, `select count(*)::int n from public.commission_notices`);
+check('cliente não vê avisos de comissão', r.ok && r.rows[0].n === 0, r.error);
+r = await as(P, `update public.commission_notices set short_notice = false`);
+const stillShort = (await db.query(`select count(*)::int n from public.commission_notices where short_notice`)).rows[0].n;
+check('profissional não altera avisos', !r.ok || stillShort > 0, r.error);
+r = await as(A, `insert into public.commission_notices (rule_name, professional_id, kind, old_percent, new_percent, effective_at, notice_days) values ('x', '${ANA}', 'aumento', 1, 2, now(), 30)`);
+check('nem o admin grava aviso pela API', !r.ok, r.error);
+r = await as(A, `select count(*)::int n from public.commission_notices where short_notice`);
+check('admin vê os avisos em cima da hora', r.ok && r.rows[0].n >= 1, r.error);
+
+r = await as(P, `select * from public.my_commission() where service_id = '${CORTE}'`);
+const pv = await as(A, `select * from public.commission_preview('${ANA}', '${CORTE}')`);
+check('app Pro mostra a taxa de hoje de cada serviço, igual à do banco', r.ok && r.rows.length === 1 && n(r.rows[0].percent) === n(pv.rows?.[0]?.percent),
+  r.ok ? `${r.rows[0]?.percent}% (${r.rows[0]?.rule_name})` : r.error);
+r = await as(C, `select count(*)::int n from public.my_commission()`);
+check('cliente não tem taxa de profissional', r.ok && r.rows[0].n === 0, r.error);
+r = await as(C, `select * from private.commission_pick('${ANA}', '${CORTE}', now(), null, null)`);
+check('funções internas do aviso fechadas para a API', !r.ok, r.error);
+
 const failed = results.filter((x) => !x.pass).length;
 console.log(`\n${results.length - failed}/${results.length} verificações passaram`);
 process.exit(failed ? 2 : 0);

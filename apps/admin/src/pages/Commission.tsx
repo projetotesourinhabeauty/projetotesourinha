@@ -1,4 +1,4 @@
-import { BadgePercent, CalendarClock, Handshake, Megaphone, Plus } from 'lucide-react'
+import { BadgePercent, BellRing, CalendarClock, Handshake, Megaphone, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { categories } from '@shared/catalog'
@@ -7,12 +7,18 @@ import { Badge, Drawer, Field, PageHeader, Segmented, Switch, useToast, type Ton
 import {
   VERTICALS,
   brl,
+  changeLabel,
   deleteRule,
   fromLocalInput,
+  getNoticeDays,
+  impactOf,
+  impactSummary,
   listAudit,
+  listNotices,
   listRules,
   pct,
   preview,
+  saveNoticeDays,
   saveRule,
   statusOf,
   toLocalInput,
@@ -20,7 +26,9 @@ import {
   when,
   type AuditEntry,
   type CommissionRule,
+  type Impact,
   type Kind,
+  type Notice,
   type Preview,
   type RuleInput,
   type Scope,
@@ -43,7 +51,7 @@ const SCOPES: { value: Scope; label: string }[] = [
 ]
 const ORDER: Record<Scope, number> = { global: 0, vertical: 1, categoria: 2, parceiro: 3 }
 
-type Tab = 'regras' | 'campanhas' | 'historico'
+type Tab = 'regras' | 'campanhas' | 'avisos' | 'historico'
 
 /** Alvo de uma regra, em português. Aceita a regra do painel ou a linha crua da auditoria. */
 function useTargetLabel() {
@@ -95,15 +103,19 @@ export default function Commission() {
   const [tab, setTab] = useState<Tab>('regras')
   const [rules, setRules] = useState<CommissionRule[] | null>(null)
   const [audit, setAudit] = useState<AuditEntry[]>([])
+  const [notices, setNotices] = useState<Notice[]>([])
+  const [noticeDays, setNoticeDays] = useState(30)
   const [error, setError] = useState('')
   const [edit, setEdit] = useState<RuleInput | null>(null)
 
   const load = useCallback(async () => {
     try {
       setError('')
-      const [r, a] = await Promise.all([listRules(), listAudit()])
+      const [r, a, n, d] = await Promise.all([listRules(), listAudit(), listNotices(), getNoticeDays()])
       setRules(r)
       setAudit(a)
+      setNotices(n)
+      setNoticeDays(d)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -135,6 +147,8 @@ export default function Commission() {
 
   const toggle = async (r: CommissionRule, active: boolean) => {
     try {
+      const summary = impactSummary(await impactOf({ ...r, active }))
+      if (summary && !window.confirm(`${active ? 'Ativar' : 'Desativar'} "${r.name}"?\n\n${summary}`)) return
       await saveRule({ ...r, active })
       toast(active ? 'Regra ativada' : 'Regra desativada')
       void load()
@@ -168,6 +182,7 @@ export default function Commission() {
           options={[
             { value: 'regras', label: 'Regras fixas' },
             { value: 'campanhas', label: 'Campanhas' },
+            { value: 'avisos', label: 'Avisos aos parceiros' },
             { value: 'historico', label: 'Histórico' },
           ]}
         />
@@ -175,6 +190,16 @@ export default function Commission() {
 
       {tab === 'historico' ? (
         <History entries={audit} />
+      ) : tab === 'avisos' ? (
+        <Notices
+          notices={notices}
+          days={noticeDays}
+          onDays={async (d) => {
+            await saveNoticeDays(d)
+            setNoticeDays(d)
+            toast('Prazo do aviso salvo')
+          }}
+        />
       ) : (
         <>
           <div className="card">
@@ -234,7 +259,7 @@ export default function Commission() {
                 <li>Encaixes lançados pelo profissional são pagos por fora e <strong>não têm comissão</strong>.</li>
               </ol>
               <p className="muted" style={{ fontSize: 13, margin: '12px 0 0' }}>
-                Para aumentar uma taxa com aviso prévio aos parceiros (sugestão: 30 dias), crie uma nova regra com data de início em vez de editar a atual.
+                Toda mudança que altera a taxa de algum parceiro gera um aviso no app Pro. Aumentos precisam de {noticeDays} dias de antecedência: crie uma nova regra com data de início em vez de editar a atual.
               </p>
             </div>
           </div>
@@ -279,7 +304,11 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
   const [f, setF] = useState<RuleInput>(value)
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState(false)
-  const set = (p: Partial<RuleInput>) => setF((x) => ({ ...x, ...p }))
+  const [review, setReview] = useState<Impact[] | null>(null)
+  const set = (p: Partial<RuleInput>) => {
+    setF((x) => ({ ...x, ...p }))
+    setReview(null)
+  }
   const isNew = !f.id
   const campaign = f.kind === 'campanha'
   const raising = !!original && statusOf(original) === 'em vigor' && f.percent > original.percent
@@ -287,8 +316,17 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
   const submit = async () => {
     const problem = validate(f)
     if (problem) return setErr(problem)
+    setErr('')
     setSaving(true)
     try {
+      // Primeiro clique: mostra quem será avisado. Segundo: grava.
+      if (!review) {
+        const list = await impactOf(f)
+        if (list.length) {
+          setReview(list)
+          return
+        }
+      }
       await saveRule(f)
       onDone(isNew ? (campaign ? 'Campanha criada' : 'Regra criada') : 'Alterações salvas')
     } catch (e) {
@@ -300,8 +338,20 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
 
   const remove = async () => {
     const extra = f.scope === 'global' && f.kind === 'regra' ? '\n\nEsta é uma regra padrão: sem ela, serviços sem outra regra ficam com 0%.' : ''
-    if (!f.id || !window.confirm(`Excluir "${f.name}"? Agendamentos já feitos não mudam, e a exclusão fica no histórico.${extra}`)) return
+    if (!f.id) return
     setSaving(true)
+    let summary = ''
+    try {
+      summary = impactSummary(await impactOf(f, true))
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+      setSaving(false)
+      return
+    }
+    if (!window.confirm(`Excluir "${f.name}"? Agendamentos já feitos não mudam, e a exclusão fica no histórico.${extra}${summary ? `\n\n${summary}` : ''}`)) {
+      setSaving(false)
+      return
+    }
     try {
       await deleteRule(f.id)
       onDone('Regra excluída')
@@ -319,8 +369,10 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
       footer={
         <>
           {!isNew && <button className="btn ghost" style={{ marginRight: 'auto', color: '#FF3B30' }} disabled={saving} onClick={() => void remove()}>Excluir</button>}
-          <button className="btn ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn primary" disabled={saving} onClick={() => void submit()}>{saving ? 'Salvando…' : 'Salvar'}</button>
+          <button className="btn ghost" onClick={() => (review ? setReview(null) : onClose())}>{review ? 'Voltar' : 'Cancelar'}</button>
+          <button className="btn primary" disabled={saving} onClick={() => void submit()}>
+            {saving ? 'Salvando…' : review ? 'Salvar e avisar' : 'Salvar'}
+          </button>
         </>
       }>
       <>
@@ -388,11 +440,12 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
           <input value={f.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Ex.: combinado em reunião de 10/01" />
         </Field>
         <div className="check-row">Ativa <Switch on={f.active} onChange={(v) => set({ active: v })} /></div>
-        {raising && (
+        {raising && !review && (
           <div className="badge b-orange plain" style={{ display: 'block', padding: '10px 14px', borderRadius: 12, whiteSpace: 'normal', lineHeight: 1.45 }}>
-            Você está aumentando uma taxa em vigor: o novo valor vale para as próximas reservas assim que salvar. Para avisar os parceiros antes, cancele e crie uma nova regra com data de início.
+            Você está aumentando uma taxa em vigor: o novo valor vale para as próximas reservas assim que salvar. Para avisar os parceiros com antecedência, cancele e crie uma nova regra com data de início.
           </div>
         )}
+        {review && <ImpactReview list={review} />}
         {err && <div className="alert">{err}</div>}
       </>
     </Drawer>
@@ -464,6 +517,154 @@ function Simulator() {
         </div>
       )}
     </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Aviso antecipado aos parceiros                                      */
+/* ------------------------------------------------------------------ */
+
+const servicesLabel = (x: { services: number; totalServices: number }) =>
+  x.services >= x.totalServices ? 'todos os serviços' : `${x.services} de ${x.totalServices} serviços`
+
+/** Antes de salvar: quem tem a taxa alterada, de quanto para quanto e se o prazo foi respeitado. */
+function ImpactReview({ list }: { list: Impact[] }) {
+  const up = list.filter((x) => x.kind === 'aumento')
+  const short = up.filter((x) => x.shortNotice)
+  return (
+    <div className="card card-pad" style={{ background: 'var(--muted)', boxShadow: 'none' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+        <BellRing size={16} />
+        <strong>{list.length === 1 ? '1 parceiro será avisado' : `${list.length} parceiros serão avisados`}</strong>
+      </div>
+      {short.length > 0 && (
+        <div className="badge b-orange plain" style={{ display: 'block', padding: '10px 14px', borderRadius: 12, whiteSpace: 'normal', lineHeight: 1.45, margin: '6px 0 10px' }}>
+          {short.length === 1 ? '1 aumento começa' : `${short.length} aumentos começam`} antes do prazo de {short[0].noticeDays} dias. Você pode salvar mesmo
+          assim: o aviso sai na hora e fica marcado como "em cima da hora". Para respeitar o prazo, volte e mude a data de início.
+        </div>
+      )}
+      <div style={{ maxHeight: 260, overflow: 'auto' }}>
+        <table>
+          <tbody>
+            {list.map((x) => (
+              <tr key={x.professionalId}>
+                <td>
+                  <div style={{ fontWeight: 600 }}>{x.professionalName}</div>
+                  <div className="muted" style={{ fontSize: 12.5 }}>{servicesLabel(x)} · a partir de {when(x.effectiveAt)}</div>
+                </td>
+                <td className="right" style={{ whiteSpace: 'nowrap' }}>
+                  {changeLabel(x)}
+                  <div>
+                    {x.kind === 'reducao' ? <Badge tone="blue">Redução</Badge> : x.shortNotice ? <Badge tone="orange">Em cima da hora</Badge> : <Badge tone="green">No prazo</Badge>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Clique em "Salvar e avisar" para gravar. Cada parceiro recebe o aviso no app Pro; aumentos ganham um lembrete 7 dias antes.</p>
+    </div>
+  )
+}
+
+function Notices({ notices, days, onDays }: { notices: Notice[]; days: number; onDays: (d: number) => Promise<void> }) {
+  const { db } = useStore()
+  const [value, setValue] = useState(String(days))
+  const [err, setErr] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [now] = useState(() => Date.now())
+  const name = (id: string) => db.professionals.find((p) => p.id === id)?.name ?? 'Profissional removido'
+  const live = notices.filter((x) => !x.supersededAt)
+  const upcoming = live.filter((x) => x.kind === 'aumento' && Date.parse(x.effectiveAt) > now).length
+  const short = live.filter((x) => x.shortNotice).length
+
+  const save = async () => {
+    setErr('')
+    setSaving(true)
+    try {
+      await onDays(Number(value))
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const state = (x: Notice): { label: string; tone: Tone } => {
+    if (x.supersededAt) return { label: 'Substituído', tone: 'gray' }
+    if (x.kind === 'reducao') return { label: 'Redução', tone: 'blue' }
+    if (x.shortNotice) return { label: 'Em cima da hora', tone: 'orange' }
+    return { label: 'No prazo', tone: 'green' }
+  }
+
+  return (
+    <>
+      <div className="grid two" style={{ marginBottom: 18 }}>
+        <div className="card card-pad">
+          <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>Prazo do aviso de aumento</h3>
+          <p className="muted" style={{ fontSize: 13, margin: '0 0 12px' }}>
+            Antecedência mínima entre o aviso e o início de uma taxa maior. O painel alerta quando uma mudança não respeita o prazo, mas não impede de salvar.
+          </p>
+          <div className="fields-2" style={{ alignItems: 'end' }}>
+            <Field label="Dias de antecedência">
+              <input type="number" min={0} max={180} step={1} value={value} onChange={(e) => setValue(e.target.value)} />
+            </Field>
+            <div className="field">
+              <button className="btn primary" disabled={saving || Number(value) === days} onClick={() => void save()}>{saving ? 'Salvando…' : 'Salvar prazo'}</button>
+            </div>
+          </div>
+          {err && <div className="alert">{err}</div>}
+        </div>
+        <div className="card card-pad">
+          <h3 style={{ margin: '0 0 10px', fontSize: 17 }}>Como funciona</h3>
+          <ul style={{ margin: 0, paddingLeft: 20, lineHeight: 1.6, fontSize: 14 }}>
+            <li>Ao salvar uma regra ou campanha, o banco compara a taxa de cada serviço de cada parceiro antes e depois.</li>
+            <li>Quem tiver a taxa alterada recebe um aviso no app Pro, com push: de quanto para quanto e a partir de quando.</li>
+            <li>Aumentos ganham um lembrete 7 dias antes de valer.</li>
+            <li>{upcoming} aumento(s) anunciado(s) ainda por começar · {short} aviso(s) em cima da hora.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style={{ width: 140 }}>Enviado</th>
+                <th>Parceiro</th>
+                <th>Mudança</th>
+                <th>Vale a partir de</th>
+                <th>Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {notices.map((x) => {
+                const st = state(x)
+                return (
+                  <tr key={x.id} style={x.supersededAt ? { opacity: 0.55 } : undefined}>
+                    <td className="muted" style={{ whiteSpace: 'nowrap' }}>{when(x.createdAt)}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{name(x.professionalId)}</div>
+                      <div className="muted" style={{ fontSize: 12.5 }}>{x.ruleName} · {servicesLabel(x)}</div>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{changeLabel(x)}</td>
+                    <td className="muted" style={{ fontSize: 13 }}>
+                      {when(x.effectiveAt)}
+                      {x.endsAt && <> até {when(x.endsAt)}</>}
+                      {x.remindedAt && <div style={{ fontSize: 12 }}>Lembrete enviado em {when(x.remindedAt)}</div>}
+                    </td>
+                    <td><Badge tone={st.tone}>{st.label}</Badge></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {notices.length === 0 && <div className="empty">Nenhum aviso enviado ainda. Os avisos aparecem aqui quando uma mudança altera a taxa de algum parceiro.</div>}
+        </div>
+      </div>
+    </>
   )
 }
 

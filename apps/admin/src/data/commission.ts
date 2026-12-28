@@ -206,6 +206,138 @@ export async function preview(
 }
 
 /* ------------------------------------------------------------------ */
+/* Aviso antecipado aos parceiros (migração 0023)                      */
+/* ------------------------------------------------------------------ */
+
+/** Um parceiro cuja taxa muda com a alteração (calculado pelo banco, antes ou depois de salvar). */
+export interface Impact {
+  professionalId: string
+  professionalName: string
+  kind: 'aumento' | 'reducao'
+  effectiveAt: string
+  oldPercent: number
+  newPercent: number
+  oldCap: number | null
+  newCap: number | null
+  services: number
+  totalServices: number
+  shortNotice: boolean
+  noticeDays: number
+}
+
+export interface Notice {
+  id: string
+  ruleName: string
+  professionalId: string
+  kind: 'aumento' | 'reducao'
+  oldPercent: number
+  newPercent: number
+  oldCap: number | null
+  newCap: number | null
+  services: number
+  totalServices: number
+  effectiveAt: string
+  endsAt: string | null
+  noticeDays: number
+  shortNotice: boolean
+  createdAt: string
+  remindedAt: string | null
+  supersededAt: string | null
+}
+
+const num = (v: unknown) => (v == null ? null : Number(v))
+const memoryNotice = { days: 30 }
+
+/** Quem seria avisado se a regra fosse salva assim (ou excluída). Nada é gravado. */
+export async function impactOf(r: RuleInput, remove = false): Promise<Impact[]> {
+  if (!supabase) return []
+  const rule = { ...toRow(r), ...(r.id ? { id: r.id } : {}) }
+  const { data, error } = await sb().rpc('admin_commission_impact', { p_rule: rule, p_delete: remove })
+  fail(error)
+  return ((data ?? []) as Row[]).map((x) => ({
+    professionalId: x.professional_id,
+    professionalName: x.professional_name,
+    kind: x.kind,
+    effectiveAt: x.effective_at,
+    oldPercent: Number(x.old_percent),
+    newPercent: Number(x.new_percent),
+    oldCap: num(x.old_cap),
+    newCap: num(x.new_cap),
+    services: Number(x.services),
+    totalServices: Number(x.total_services),
+    shortNotice: !!x.short_notice,
+    noticeDays: Number(x.notice_days),
+  }))
+}
+
+export async function listNotices(): Promise<Notice[]> {
+  if (!supabase) return []
+  const { data, error } = await sb().from('commission_notices').select('*').order('created_at', { ascending: false }).limit(500)
+  fail(error)
+  return ((data ?? []) as Row[]).map((x) => ({
+    id: x.id,
+    ruleName: x.rule_name,
+    professionalId: x.professional_id,
+    kind: x.kind,
+    oldPercent: Number(x.old_percent),
+    newPercent: Number(x.new_percent),
+    oldCap: num(x.old_cap),
+    newCap: num(x.new_cap),
+    services: Number(x.services),
+    totalServices: Number(x.total_services),
+    effectiveAt: x.effective_at,
+    endsAt: x.ends_at ?? null,
+    noticeDays: Number(x.notice_days),
+    shortNotice: !!x.short_notice,
+    createdAt: x.created_at,
+    remindedAt: x.reminded_at ?? null,
+    supersededAt: x.superseded_at ?? null,
+  }))
+}
+
+export async function getNoticeDays(): Promise<number> {
+  if (!supabase) return memoryNotice.days
+  const { data, error } = await sb().rpc('commission_notice_days')
+  fail(error)
+  return Number(data ?? 30)
+}
+
+export async function saveNoticeDays(days: number): Promise<void> {
+  if (!Number.isInteger(days) || days < 0 || days > 180) throw new Error('O prazo do aviso vai de 0 a 180 dias.')
+  if (!supabase) {
+    memoryNotice.days = days
+    return
+  }
+  fail((await sb().rpc('admin_save_commission_notice', { p_days: days })).error)
+}
+
+/** "5% → 8%", ou "teto R$ 2,00 → sem teto" quando só o teto muda. */
+export function changeLabel(x: { oldPercent: number; newPercent: number; oldCap: number | null; newCap: number | null }) {
+  if (x.oldPercent === x.newPercent) return `teto ${x.oldCap == null ? 'sem teto' : brl(x.oldCap)} → ${x.newCap == null ? 'sem teto' : brl(x.newCap)}`
+  return `${pct(x.oldPercent)} → ${pct(x.newPercent)}${x.newCap != null ? ` (teto ${brl(x.newCap)})` : ''}`
+}
+
+/** Resumo para confirmar antes de salvar. Vazio quando ninguém é afetado. */
+export function impactSummary(list: Impact[]): string {
+  if (list.length === 0) return ''
+  const up = list.filter((x) => x.kind === 'aumento')
+  const down = list.length - up.length
+  const short = up.filter((x) => x.shortNotice)
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const lines: string[] = []
+  if (up.length) lines.push(`${plural(up.length, 'parceiro terá', 'parceiros terão')} aumento de comissão.`)
+  if (down) lines.push(`${plural(down, 'parceiro terá', 'parceiros terão')} redução.`)
+  if (short.length) {
+    const first = short.reduce((a, b) => (a.effectiveAt < b.effectiveAt ? a : b))
+    lines.push(
+      `Atenção: ${plural(short.length, 'aumento começa', 'aumentos começam')} antes do prazo de ${first.noticeDays} dias (a partir de ${when(first.effectiveAt)}). O aviso sai mesmo assim e fica marcado como "em cima da hora".`,
+    )
+  }
+  lines.push('Todos recebem o aviso no app Pro ao salvar.')
+  return lines.join('\n')
+}
+
+/* ------------------------------------------------------------------ */
 /* Regras de exibição                                                  */
 /* ------------------------------------------------------------------ */
 
