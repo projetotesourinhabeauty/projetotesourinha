@@ -35,10 +35,21 @@ export default function AppointmentDetail() {
   const open = appt.status === 'confirmado';
   const first = appt.clientName.split(' ')[0];
   const paidOnline = appt.paymentMethod === 'mercadopago' && appt.paymentStatus === 'aprovado';
+  const deposit = appt.paymentPlan === 'sinal';
+  const paid = appt.paidAmount ?? 0;
+  const keep = Math.min(appt.depositAmount ?? 0, paid);
   const payText =
     appt.source !== 'app' || appt.paymentMethod !== 'mercadopago'
       ? 'No local'
-      : { pendente: 'Pelo app · aguardando', aprovado: 'Pago pelo app', recusado: 'Pelo app · recusado', estornado: 'Devolvido ao cliente' }[appt.paymentStatus ?? 'pendente'];
+      : appt.paymentStatus === 'aprovado' && deposit
+        ? `Sinal pago · ${formatPrice(paid)}`
+        : { pendente: 'Pelo app · aguardando', aprovado: `Pago pelo app · ${formatPrice(paid)}`, recusado: 'Pelo app · recusado', estornado: 'Devolvido ao cliente' }[appt.paymentStatus ?? 'pendente'];
+  const paySub = !paidOnline
+    ? undefined
+    : deposit
+      ? `O sinal já está na sua conta do Mercado Pago. ${first} paga ${formatPrice(Math.max(appt.price - paid, 0))} no local.`
+      : 'O valor já está na sua conta do Mercado Pago, com a comissão descontada.';
+  const refundLabel = { pendente: 'em andamento', feito: 'feita', falhou: 'com problema: a Tesourinha vai acompanhar' }[appt.refundStatus ?? 'pendente'];
   const history = appointments.filter((a) => a.clientName === appt.clientName && a.id !== appt.id && a.status === 'concluido');
 
   const change = (status: AppointmentStatus) => {
@@ -88,9 +99,15 @@ export default function AppointmentDetail() {
           <ListRow
             icon="cash-outline"
             title="Pagamento"
-            subtitle={paidOnline ? 'O valor já está na sua conta do Mercado Pago, com a comissão descontada.' : undefined}
+            subtitle={paySub}
             value={payText}
           />
+          {(appt.retainedAmount ?? 0) > 0 && (
+            <ListRow icon="wallet-outline" title="Sinal que ficou com você" subtitle="Cancelamento fora do prazo ou falta" value={formatPrice(appt.retainedAmount!)} />
+          )}
+          {(appt.refundAmount ?? 0) > 0 && (
+            <ListRow icon="arrow-undo-outline" title="Devolvido ao cliente" subtitle={`Devolução automática pelo Mercado Pago ${refundLabel}`} value={formatPrice(appt.refundAmount!)} />
+          )}
           {appt.notes ? <ListRow icon="document-text-outline" title="Observações" subtitle={appt.notes} /> : null}
         </ListGroup>
 
@@ -108,7 +125,7 @@ export default function AppointmentDetail() {
               confirm(
                 'Cancelar atendimento?',
                 paidOnline
-                  ? `${first} já pagou pelo app. Ao cancelar, devolva o valor pelo seu Mercado Pago (Atividade › este pagamento › Devolver) e avise pelo WhatsApp.`
+                  ? `${first} já pagou ${formatPrice(paid)} pelo app. Ao cancelar, esse valor volta inteiro para ${first} automaticamente pelo seu Mercado Pago. Avise pelo WhatsApp para remarcar.`
                   : `Avise ${first} pelo WhatsApp para remarcar. O horário volta a ficar livre.`,
                 'Cancelar atendimento',
                 () => {
@@ -120,7 +137,7 @@ export default function AppointmentDetail() {
             style={{ marginTop: -spacing.md }}
           />
         )}
-        {!open && appt.status !== 'cancelado' && (
+        {!open && appt.status !== 'cancelado' && !appt.refundStatus && (
           <Button title="Desfazer e voltar para confirmado" variant="ghost" icon="arrow-undo-outline" onPress={() => change('confirmado')} style={{ marginTop: -spacing.md }} />
         )}
       </Sheet>
@@ -129,7 +146,24 @@ export default function AppointmentDetail() {
         <BottomBar>
           {started ? (
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button title="Não veio" variant="outline" icon="close" style={{ flex: 1 }} onPress={() => change('nao_compareceu')} />
+              <Button
+                title="Não veio"
+                variant="outline"
+                icon="close"
+                style={{ flex: 1 }}
+                onPress={() =>
+                  paidOnline
+                    ? confirm(
+                        `${first} não veio?`,
+                        `Você fica com o sinal de ${formatPrice(keep)}` +
+                          (paid - keep > 0.009 ? ` e ${formatPrice(paid - keep)} voltam para ${first} automaticamente pelo Mercado Pago.` : '.') +
+                          ' Depois disso, não dá para desfazer.',
+                        'Marcar falta',
+                        () => change('nao_compareceu'),
+                      )
+                    : change('nao_compareceu')
+                }
+              />
               <Button title="Concluir" icon="checkmark" style={{ flex: 2 }} onPress={() => change('concluido')} />
             </View>
           ) : (

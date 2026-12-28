@@ -49,3 +49,49 @@ export async function disconnectMp(): Promise<void> {
   const { error } = await supabase.rpc('mp_disconnect_me');
   if (error) throw new Error(error.message);
 }
+
+/**
+ * Sinal (migração 0021): o profissional escolhe o que pede na reserva. O banco confere o % contra
+ * os limites do admin e grava o valor em cada agendamento.
+ */
+export type PrepayMode = 'nenhum' | 'sinal' | 'total';
+
+export interface PrepaySettings {
+  mode: PrepayMode;
+  /** % do sinal escolhido; vazio usa o mínimo do admin. */
+  percent: number | null;
+  min: number;
+  max: number;
+  freeCancelHours: number;
+}
+
+export async function getPrepay(): Promise<PrepaySettings | null> {
+  if (!supabase) return null;
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return null;
+  const [pro, rules] = await Promise.all([
+    supabase.from('professionals').select('prepay_mode, deposit_percent').eq('profile_id', auth.user.id).maybeSingle(),
+    supabase.rpc('booking_rules'),
+  ]);
+  const r = Array.isArray(rules.data) ? rules.data[0] : rules.data;
+  if (pro.error || !pro.data || !r) return null;
+  const mode = pro.data.prepay_mode === 'sinal' || pro.data.prepay_mode === 'total' ? pro.data.prepay_mode : 'nenhum';
+  return {
+    mode,
+    percent: pro.data.deposit_percent == null ? null : Number(pro.data.deposit_percent),
+    min: Number(r.deposit_min_percent ?? 20),
+    max: Number(r.deposit_max_percent ?? 50),
+    freeCancelHours: Number(r.free_cancel_hours ?? 24),
+  };
+}
+
+export async function savePrepay(mode: PrepayMode, percent: number | null): Promise<void> {
+  if (!supabase) throw new Error('Disponível só na versão conectada ao servidor.');
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('Entre na sua conta.');
+  const { error } = await supabase
+    .from('professionals')
+    .update({ prepay_mode: mode, deposit_percent: mode === 'sinal' ? percent : null })
+    .eq('profile_id', auth.user.id);
+  if (error) throw new Error(error.message);
+}

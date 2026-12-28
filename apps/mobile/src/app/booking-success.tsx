@@ -21,11 +21,15 @@ export default function BookingSuccess() {
   const online = booking?.paymentMethod === 'mercadopago';
   const paid = booking?.paymentStatus === 'aprovado';
   const price = formatPrice(booking?.price ?? service?.priceFrom ?? 0);
+  const deposit = online && booking?.paymentPlan === 'sinal' && booking.chargeAmount != null;
+  const charge = formatPrice(booking?.chargeAmount ?? booking?.price ?? 0);
   const payLine = !online
     ? `${booking?.price != null ? price : `A partir de ${price}`} · pague no local`
-    : paid
-      ? `${price} · pago pelo app`
-      : `${price} · pagamento pelo app pendente`;
+    : deposit
+      ? `${price} · sinal de ${charge} ${paid ? 'pago' : 'a pagar'} pelo app, resto no local`
+      : paid
+        ? `${price} · pago pelo app`
+        : `${price} · pagamento pelo app pendente`;
   const scale = useRef(new Animated.Value(0.3)).current;
   const fade = useRef(new Animated.Value(0)).current;
 
@@ -53,7 +57,7 @@ export default function BookingSuccess() {
             {online && !paid
               ? payError
                 ? `Não abrimos o pagamento: ${payError} Você pode pagar em Agendamentos.`
-                : 'Se ainda não concluiu o pagamento, é só tocar em "Pagar agora" em Agendamentos.'
+                : 'Conclua o pagamento em até alguns minutos para garantir o horário. Se fechou a tela, toque em "Pagar" em Agendamentos.'
               : 'Enviaremos um lembrete antes do seu atendimento.'}
           </Text>
           {booking && pro && service && (

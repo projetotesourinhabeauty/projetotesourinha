@@ -1,39 +1,46 @@
-import { CheckCircle2, Copy, Eye, EyeOff, KeyRound, Link2, ShieldCheck, Store, Users } from 'lucide-react'
+import { CalendarClock, CheckCircle2, Copy, Eye, EyeOff, KeyRound, Link2, ShieldCheck, Store, Users } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { Badge, Field, PageHeader, Switch, useToast } from '../components/ui'
 import {
   TOKEN_RE,
+  brl,
   getSettings,
   listAccounts,
   listAudit,
+  listRefunds,
   redirectUrl,
+  saveRules,
   saveSettings,
   testConnection,
   when,
+  type BookingRules,
   type PartnerAccount,
   type PaymentAudit,
   type PaymentSettings,
+  type Refund,
   type SaveInput,
   type TestResult,
 } from '../data/payments'
 import { useStore } from '../data/store'
 
-/** Pagamentos: credenciais do Mercado Pago, regra de pagar no local e parceiros conectados. */
+/** Pagamentos: credenciais do Mercado Pago, regras de pagamento e cancelamento, parceiros e devoluções. */
 export default function Payments() {
   const toast = useToast()
   const [s, setS] = useState<PaymentSettings | null>(null)
   const [accounts, setAccounts] = useState<PartnerAccount[]>([])
   const [audit, setAudit] = useState<PaymentAudit[]>([])
+  const [refunds, setRefunds] = useState<Refund[]>([])
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     try {
       setError('')
-      const [a, b, c] = await Promise.all([getSettings(), listAccounts(), listAudit()])
+      const [a, b, c, d] = await Promise.all([getSettings(), listAccounts(), listAudit(), listRefunds()])
       setS(a)
       setAccounts(b)
       setAudit(c)
+      setRefunds(d)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -96,7 +103,19 @@ export default function Payments() {
         </div>
       )}
 
+      {s && (
+        <RulesCard
+          settings={s}
+          onSave={async (r) => {
+            await saveRules(r)
+            toast('Regras de sinal e cancelamento salvas')
+            await load()
+          }}
+        />
+      )}
+
       <Accounts accounts={accounts} />
+      <Refunds refunds={refunds} />
       <History entries={audit} />
     </>
   )
@@ -299,6 +318,118 @@ function PartnersCard({ settings: s, onSave }: { settings: PaymentSettings; onSa
   )
 }
 
+function RulesCard({ settings: s, onSave }: { settings: PaymentSettings; onSave: (r: BookingRules) => Promise<void> }) {
+  const initial: BookingRules = { depositMin: s.depositMin, depositMax: s.depositMax, freeCancelHours: s.freeCancelHours, paymentWindowMinutes: s.paymentWindowMinutes }
+  const [f, setF] = useState(initial)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const changed = (Object.keys(initial) as (keyof BookingRules)[]).some((k) => f[k] !== initial[k])
+  const num = (k: keyof BookingRules) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value === '' ? Number.NaN : Number(e.target.value) })
+  const val = (n: number) => (Number.isFinite(n) ? n : '')
+
+  const submit = async () => {
+    setErr('')
+    setBusy(true)
+    try {
+      await onSave(f)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card card-pad" style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+        <CalendarClock size={22} style={{ color: 'var(--brand)', flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Sinal, cancelamento e falta</h3>
+          <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+            Cada profissional que recebe pelo app escolhe no app Pro: sem sinal, sinal de uma porcentagem (dentro dos limites abaixo) ou pagamento total na reserva.
+            O sinal nunca fica abaixo da comissão. Cancelou dentro do prazo, ou o profissional cancelou: o cliente recebe tudo de volta. Cancelou depois do prazo ou faltou:
+            o profissional fica com o sinal e o resto volta sozinho pelo Mercado Pago. Mudanças valem para reservas novas.
+          </p>
+        </div>
+      </div>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
+        <Field label="Sinal mínimo (%)">
+          <input type="number" min={0} max={100} step={1} value={val(f.depositMin)} onChange={num('depositMin')} />
+        </Field>
+        <Field label="Sinal máximo (%)">
+          <input type="number" min={0} max={100} step={1} value={val(f.depositMax)} onChange={num('depositMax')} />
+        </Field>
+        <Field label="Cancelamento grátis até (horas antes)">
+          <input type="number" min={0} max={168} step={1} value={val(f.freeCancelHours)} onChange={num('freeCancelHours')} />
+        </Field>
+        <Field label="Tempo para pagar (minutos)">
+          <input type="number" min={10} max={1440} step={5} value={val(f.paymentWindowMinutes)} onChange={num('paymentWindowMinutes')} />
+        </Field>
+      </div>
+      <p className="muted" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5 }}>
+        Tempo para pagar: quem escolhe pagar pelo app e não conclui o pagamento nesse prazo perde a reserva, e o horário volta a ficar livre. Em cancelamento tardio ou falta de quem
+        escolheu um profissional sem sinal, vale o sinal mínimo.
+      </p>
+      {err && <div className="alert">{err}</div>}
+      <div>
+        <button className="btn primary" disabled={busy || !changed} onClick={() => void submit()}>{busy ? 'Salvando…' : 'Salvar regras'}</button>
+      </div>
+    </div>
+  )
+}
+
+function Refunds({ refunds }: { refunds: Refund[] }) {
+  const { db } = useStore()
+  const name = (id: string) => db.professionals.find((p) => p.id === id)?.name ?? 'Profissional removido'
+  const who: Record<string, string> = { cliente: 'Cliente cancelou', profissional: 'Profissional cancelou', admin: 'Admin cancelou', sistema: 'Pagamento fora do prazo' }
+  const tone = { feito: 'green', pendente: 'orange', falhou: 'red' } as const
+  const label = { feito: 'Devolvido', pendente: 'Em andamento', falhou: 'Falhou' } as const
+  return (
+    <div className="card" style={{ marginTop: 18 }}>
+      <div style={{ padding: '16px 18px 4px' }}>
+        <h3 style={{ margin: 0, fontSize: 17 }}>Devoluções</h3>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Horário</th>
+              <th>Profissional</th>
+              <th>Motivo</th>
+              <th>Pago</th>
+              <th>Ficou com o profissional</th>
+              <th>Devolvido ao cliente</th>
+              <th>Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {refunds.map((r) => (
+              <tr key={r.bookingId}>
+                <td className="muted" style={{ whiteSpace: 'nowrap' }}>{when(r.startsAt)}</td>
+                <td style={{ fontWeight: 600 }}>{name(r.professionalId)}</td>
+                <td>{r.status === 'nao_compareceu' ? 'Falta' : who[r.cancelledBy ?? ''] ?? 'Cancelado'}</td>
+                <td>{brl(r.paid)}</td>
+                <td>{brl(r.retained)}</td>
+                <td style={{ fontWeight: 600 }}>{brl(r.amount)}</td>
+                <td>
+                  <Badge tone={tone[r.refundStatus]}>{label[r.refundStatus]}</Badge>
+                  {r.refundStatus === 'feito' && <div className="muted" style={{ fontSize: 12 }}>{when(r.refundedAt)}</div>}
+                  {r.refundStatus === 'falhou' && (
+                    <div className="muted" style={{ fontSize: 12, maxWidth: 260 }}>
+                      {r.error ?? 'Sem detalhe'} · {r.attempts} tentativa(s){r.attempts >= 6 ? '. Devolva pelo painel do Mercado Pago.' : '. Nova tentativa automática em até 15 min.'}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {refunds.length === 0 && <div className="empty">Nenhuma devolução ainda. Elas aparecem aqui quando um horário pago pelo app é cancelado ou tem falta.</div>}
+      </div>
+    </div>
+  )
+}
+
 function Help({ children }: { children: ReactNode }) {
   return (
     <div className="muted" style={{ display: 'flex', gap: 8, fontSize: 12.5, lineHeight: 1.5, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
@@ -354,6 +485,11 @@ function History({ entries }: { entries: PaymentAudit[] }) {
     if (b.mp_client_secret_set_at !== a.mp_client_secret_set_at) out.push(a.mp_client_secret_set_at ? 'Trocou o Client Secret' : 'Removeu o Client Secret')
     if ((b.mp_client_id ?? null) !== (a.mp_client_id ?? null)) out.push(`Client ID: ${b.mp_client_id ?? 'vazio'} → ${a.mp_client_id ?? 'vazio'}`)
     if (b.allow_pay_local !== a.allow_pay_local) out.push(a.allow_pay_local ? 'Liberou pagar no local' : 'Exigiu pagamento pelo app')
+    if (b.deposit_min_percent !== a.deposit_min_percent || b.deposit_max_percent !== a.deposit_max_percent) {
+      out.push(`Sinal: ${Number(b.deposit_min_percent ?? 0)}–${Number(b.deposit_max_percent ?? 0)}% → ${Number(a.deposit_min_percent ?? 0)}–${Number(a.deposit_max_percent ?? 0)}%`)
+    }
+    if (b.free_cancel_hours !== a.free_cancel_hours) out.push(`Cancelamento grátis: ${b.free_cancel_hours ?? '—'} h → ${a.free_cancel_hours} h antes`)
+    if (b.payment_window_minutes !== a.payment_window_minutes) out.push(`Tempo para pagar: ${b.payment_window_minutes ?? '—'} → ${a.payment_window_minutes} min`)
     return out.join(' · ') || 'Alteração'
   }
   return (

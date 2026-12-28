@@ -3,7 +3,8 @@
 //
 //  * { order_id }   pedido da loja: pago na conta da plataforma (Access Token do painel).
 //  * { booking_id } agendamento: pago na conta do profissional, com a comissão gravada na reserva
-//                   como "marketplace_fee". O Mercado Pago divide o valor sozinho.
+//                   como "marketplace_fee". O Mercado Pago divide o valor sozinho. Cobra o valor
+//                   decidido pelo banco na reserva (0021): o sinal ou o total.
 //
 // Credenciais: tela Pagamentos do painel (Vault). Opcional: segredo SITE_URL.
 import { SITE, SUPABASE_URL, asCaller, cors, platform, proToken, reply, service } from '../_shared/mp.ts';
@@ -71,7 +72,7 @@ async function payBooking(user: Caller, me: Me, bookingId: string) {
   if (!UUID.test(bookingId)) return reply({ error: 'Agendamento inválido' }, 400);
   const { data: b } = await user
     .from('bookings')
-    .select('id, user_id, professional_id, service_id, starts_at, status, source, price, commission_amount, payment_method, payment_status, payment_url')
+    .select('id, user_id, professional_id, service_id, starts_at, created_at, status, source, price, charge_amount, payment_plan, commission_amount, payment_method, payment_status, payment_url')
     .eq('id', bookingId)
     .maybeSingle();
   if (!b || b.user_id !== me.id) return reply({ error: 'Agendamento não encontrado' }, 404);
@@ -79,18 +80,31 @@ async function payBooking(user: Caller, me: Me, bookingId: string) {
   if (b.payment_status === 'aprovado') return reply({ error: 'Este horário já está pago' }, 400);
   if (b.status !== 'confirmado' || b.payment_status !== 'pendente') return reply({ error: 'Este horário não pode mais ser pago pelo app' }, 400);
   if (Date.parse(b.starts_at) <= Date.now()) return reply({ error: 'O horário já passou' }, 400);
+  // Prazo para pagar (painel, 0021): depois dele o horário é liberado para outros clientes.
+  const { data: rules } = await service.rpc('booking_rules');
+  const windowMin = Number((Array.isArray(rules) ? rules[0] : rules)?.payment_window_minutes ?? 30);
+  const deadline = Math.min(Date.parse(b.starts_at), Date.parse(b.created_at) + windowMin * 60_000);
+  if (deadline <= Date.now() + 60_000) return reply({ error: 'O prazo para pagar este horário acabou. Escolha o horário de novo.' }, 400);
   if (b.payment_url) return reply({ url: b.payment_url });
 
-  const price = Number(b.price);
-  if (!(price > 0)) return reply({ error: 'Horário sem valor a pagar' }, 400);
+  const amount = Number(b.charge_amount ?? b.price);
+  if (!(amount > 0)) return reply({ error: 'Horário sem valor a pagar' }, 400);
+  const deposit = b.payment_plan === 'sinal';
   const token = await proToken(b.professional_id);
   if (!token) return reply({ error: 'Este profissional ainda não recebe pelo app. Combine o pagamento no local.' }, 503);
 
   const { data: svc } = await service.from('services').select('name').eq('id', b.service_id).maybeSingle();
-  const fee = Math.min(Math.max(Number(b.commission_amount ?? 0), 0), price);
+  // O sinal nunca fica abaixo da comissão (0021), então a comissão inteira sai já na reserva.
+  const fee = Math.min(Math.max(Number(b.commission_amount ?? 0), 0), amount);
   const back = `${SITE}/app/bookings`;
   const url = await preference(token, `booking-${b.id}`, {
-    items: [{ id: b.id, title: `${svc?.name ?? 'Serviço'} · Tesourinha Beauty`, quantity: 1, unit_price: price, currency_id: 'BRL' }],
+    items: [{
+      id: b.id,
+      title: `${deposit ? 'Sinal · ' : ''}${svc?.name ?? 'Serviço'} · Tesourinha Beauty`,
+      quantity: 1,
+      unit_price: amount,
+      currency_id: 'BRL',
+    }],
     payer: { email: me.email },
     external_reference: `booking:${b.id}`,
     // Comissão da reserva (0019): o Mercado Pago repassa este valor à plataforma.
@@ -100,7 +114,7 @@ async function payBooking(user: Caller, me: Me, bookingId: string) {
     auto_return: 'approved',
     statement_descriptor: 'TESOURINHA',
     expires: true,
-    expiration_date_to: new Date(b.starts_at).toISOString(),
+    expiration_date_to: new Date(deadline).toISOString(),
     payment_methods: { installments: 3 },
   });
   if (!url) return reply({ error: 'Não foi possível abrir o pagamento agora. Tente de novo em instantes.' }, 502);

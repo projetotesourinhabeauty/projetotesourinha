@@ -30,7 +30,8 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated; grant select, insert, update, delete on storage.objects to authenticated; grant select on storage.buckets to anon, authenticated;
 create schema net;
-create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as $$ select 1::bigint $$;
+create table net.calls (id serial primary key, url text, body jsonb); -- registra as chamadas em vez de enviar
+create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as $$ insert into net.calls (url, body) values (url, body) returning id::bigint $$;
 create schema vault; -- imitação do Vault do Supabase (sem criptografia; sem acesso para anon/authenticated, como lá)
 create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text, description text default '');
 create view vault.decrypted_secrets as select id, name, secret as decrypted_secret, description from vault.secrets;
@@ -327,8 +328,9 @@ r = await asService(`select public.mp_booking_payment_update('${bp?.id}', 'appro
 const paid = (await db.query(`select payment_status, paid_amount, payment_ref from public.bookings where id = '${bp?.id}'`)).rows[0];
 check('Mercado Pago aprova e o agendamento fica pago', r.ok && paid.payment_status === 'aprovado' && Number(paid.paid_amount) === 80 && paid.payment_ref === '124',
   r.ok ? `${paid.payment_status}, R$ ${paid.paid_amount}` : r.error);
-r = await as(C, `update public.bookings set status = 'cancelado' where id = '${bp?.id}'`);
-check('cliente não cancela sozinho um horário já pago', !r.ok && /já foi pago/.test(r.error), r.error);
+r = await as(C, `update public.bookings set status = 'cancelado' where id = '${bp?.id}' returning refund_amount, refund_status, cancelled_by`);
+check('cliente cancela horário pago com antecedência e recebe tudo de volta', r.ok && Number(r.rows[0].refund_amount) === 80 && r.rows[0].refund_status === 'pendente' && r.rows[0].cancelled_by === 'cliente',
+  r.ok ? JSON.stringify(r.rows[0]) : r.error);
 
 r = await bookPay(C, 44, 'mercadopago');
 const bp2 = r.rows?.[0];
@@ -352,6 +354,150 @@ const gone = (await db.query(`select (select count(*)::int from public.mp_accoun
 check('profissional desconecta e o token sai do cofre', r.ok && gone.n === 0 && gone.s === '', r.ok ? `${gone.n} conta(s)` : r.error);
 r = await as(C, `select public.mp_disconnect_me()`);
 check('cliente não usa a desconexão', !r.ok, r.error);
+
+// 15. Sinal, cancelamento e falta (0021): limites do admin, escolha do profissional e devoluções
+const calls = async () => (await db.query(`select url, body from net.calls order by id`)).rows;
+const lastCall = async () => (await calls()).at(-1);
+const bk = async (id) => (await db.query(`select * from public.bookings where id = '${id}'`)).rows[0];
+await asService(`select public.mp_account_save('${ANA}', '555', 'ANA_MP', true, '${PRO_TOKEN}', 'TG-refresh', 15552000)`);
+
+r = await as(C, `select * from public.booking_rules()`);
+check('apps leem os limites do sinal e o prazo', r.ok && Number(r.rows[0].deposit_min_percent) === 20 && r.rows[0].free_cancel_hours === 24,
+  r.ok ? JSON.stringify(r.rows[0]) : r.error);
+r = await as(P, `select public.admin_save_booking_rules(0, 100, 0, 10)`);
+check('profissional não muda as regras de sinal e cancelamento', !r.ok, r.error);
+r = await as(A, `select public.admin_save_booking_rules(60, 50)`);
+check('sinal mínimo acima do máximo é recusado', !r.ok && /mínimo/.test(r.error), r.error);
+r = await as(A, `select public.admin_save_booking_rules(20, 50, 24, 30)`);
+check('admin grava as regras de sinal e cancelamento', r.ok, r.error);
+const rulesAudit = (await db.query(`select count(*)::int n from public.audit_log where table_name = 'payment_settings' and after ->> 'deposit_max_percent' is not null`)).rows[0].n;
+check('mudança das regras fica no histórico', rulesAudit >= 1, `${rulesAudit} registro(s)`);
+
+r = await as(P, `update public.professionals set deposit_percent = 70 where id = '${ANA}'`);
+check('profissional não passa do sinal máximo', !r.ok && /entre 20% e 50%/.test(r.error), r.error);
+r = await as(P, `update public.professionals set prepay_mode = 'sinal', deposit_percent = 30 where id = '${ANA}' returning prepay_mode, deposit_percent`);
+check('profissional escolhe sinal de 30%', r.ok && r.rows[0].prepay_mode === 'sinal', r.error);
+r = await as(C, `select * from public.booking_payment_options('${ANA}')`);
+const opt = r.rows?.[0];
+check('cliente vê o sinal e não tem a opção de pagar no local', r.ok && opt.online && !opt.pay_local && opt.prepay_mode === 'sinal' && Number(opt.deposit_percent) === 30,
+  JSON.stringify(opt ?? r.error));
+
+const bookPlan = (uid, at, method, plan, extra = '') => as(uid, `insert into public.bookings (user_id, professional_id, service_id, starts_at, payment_method, payment_plan${extra ? ', deposit_amount, charge_amount, refund_status' : ''})
+  values ('${uid}', '${ANA}', '${CORTE}', ${at}, '${method}', ${plan ? `'${plan}'` : 'null'}${extra}) returning *`);
+r = await bookPlan(C, slot(60), 'local', null);
+check('com sinal exigido, não dá para reservar pagando só no local', !r.ok && /pede pagamento na reserva/.test(r.error), r.error);
+r = await bookPlan(C, slot(60), 'mercadopago', 'sinal', `, 1, 1, 'feito'`);
+const s1 = r.rows?.[0];
+check('sinal calculado pelo servidor (30% de R$ 80), não pelo app', r.ok && Number(s1.deposit_amount) === 24 && Number(s1.charge_amount) === 24 && s1.refund_status === null,
+  r.ok ? `sinal ${s1.deposit_amount}, cobrado ${s1.charge_amount}` : r.error);
+const fcu = (await db.query(`select (starts_at - free_cancel_until) = interval '24 hours' ok from public.bookings where id = '${s1?.id}'`)).rows[0];
+check('prazo de cancelamento grátis gravado na reserva (24 h antes)', fcu?.ok === true);
+r = await asService(`select public.mp_booking_payment_update('${s1?.id}', 'approved', '300', 23.5) x`);
+check('pagamento abaixo do sinal não confirma', r.ok && /menor/.test(r.rows[0].x), r.ok ? r.rows[0].x : r.error);
+r = await asService(`select public.mp_booking_payment_update('${s1?.id}', 'approved', '300', 24) x`);
+check('sinal pago confirma o horário', r.ok && r.rows[0].x === 'aprovado', r.ok ? r.rows[0].x : r.error);
+
+r = await as(C, `update public.bookings set refund_status = 'feito' where id = '${s1?.id}'`);
+check('cliente não mexe na devolução', !r.ok, r.error);
+r = await as(P, `update public.bookings set retained_amount = 80 where id = '${s1?.id}'`);
+check('profissional não mexe no valor retido', !r.ok, r.error);
+r = await as(A, `update public.bookings set refund_amount = 1 where id = '${s1?.id}'`);
+check('nem o admin mexe na devolução pela API', !r.ok, r.error);
+
+const before = (await calls()).length;
+r = await as(C, `update public.bookings set status = 'cancelado' where id = '${s1?.id}' returning refund_amount, retained_amount, refund_status, cancelled_by`);
+let call = await lastCall();
+check('cancelou dentro do prazo: sinal devolvido inteiro', r.ok && Number(r.rows[0].refund_amount) === 24 && Number(r.rows[0].retained_amount) === 0 && r.rows[0].cancelled_by === 'cliente',
+  r.ok ? JSON.stringify(r.rows[0]) : r.error);
+check('devolução chama a função mp-devolver', (await calls()).length > before && /\/functions\/v1\/mp-devolver$/.test(call.url) && call.body.booking_id === s1?.id && call.url.includes('yjpbeufvnddnxaqrwjpe'),
+  call?.url);
+r = await as(C, `select * from public.mp_refund_job('${s1?.id}')`);
+check('cliente não usa a função de devolução', !r.ok, r.error);
+r = await asService(`select * from public.mp_refund_job('${s1?.id}')`);
+check('mp-devolver lê a devolução decidida pelo banco', r.ok && Number(r.rows[0]?.refund_amount) === 24 && r.rows[0]?.payment_ref === '300', JSON.stringify(r.rows ?? r.error));
+r = await asService(`select public.mp_refund_done('${s1?.id}', false, null, 'timeout') x`);
+r = await asService(`select public.mp_refund_done('${s1?.id}', true, 'rf-1', null) x`);
+let s1b = await bk(s1?.id);
+check('devolução total confirmada marca o pagamento como estornado', r.ok && s1b.refund_status === 'feito' && s1b.payment_status === 'estornado' && s1b.refund_attempts === 1,
+  `${s1b.refund_status}, ${s1b.payment_status}, ${s1b.refund_attempts} falha(s)`);
+r = await asService(`select public.mp_refund_done('${s1?.id}', true, 'rf-2', null) x`);
+check('devolução não é registrada duas vezes', r.ok && r.rows[0].x === 'nada a fazer', r.ok ? r.rows[0].x : r.error);
+const refundNote = (await db.query(`select body from public.notifications where user_id = '${C}' and title = 'Devolução feita'`)).rows;
+check('cliente recebe aviso da devolução', refundNote.length === 1 && refundNote[0].body.includes('R$ 24,00'), refundNote[0]?.body);
+r = await as(A, `update public.bookings set status = 'confirmado' where id = '${s1?.id}'`);
+check('horário com devolução não é reaberto', !r.ok && /não pode ser reaberto/.test(r.error), r.error);
+
+// Cancelamento tardio: pagou tudo, fica o sinal e volta o resto
+const soon = (h) => `date_trunc('hour', now()) + interval '${h} hours'`;
+r = await bookPlan(C, soon(5), 'mercadopago', 'total');
+const t1 = r.rows?.[0];
+check('cliente escolhe pagar tudo na reserva', r.ok && Number(t1.charge_amount) === 80 && Number(t1.deposit_amount) === 24, r.error);
+await asService(`select public.mp_booking_payment_update('${t1?.id}', 'approved', '301', 80)`);
+r = await as(C, `update public.bookings set status = 'cancelado' where id = '${t1?.id}' returning refund_amount, retained_amount`);
+check('cancelou fora do prazo: fica o sinal (R$ 24) e voltam R$ 56', r.ok && Number(r.rows[0].retained_amount) === 24 && Number(r.rows[0].refund_amount) === 56,
+  r.ok ? JSON.stringify(r.rows[0]) : r.error);
+const proNote = (await db.query(`select body from public.notifications where title = 'Agendamento cancelado' and link = '/appointment/${t1?.id}'`)).rows[0];
+check('profissional é avisado de que fica com o sinal', proNote?.body.includes('Você fica com o sinal de R$ 24,00'), proNote?.body);
+await asService(`select public.mp_refund_done('${t1?.id}', true, 'rf-3', null)`);
+const t1b = await bk(t1?.id);
+check('devolução parcial mantém o pagamento aprovado', t1b.refund_status === 'feito' && t1b.payment_status === 'aprovado', `${t1b.refund_status}, ${t1b.payment_status}`);
+
+// Profissional cancela em cima da hora: devolve tudo
+r = await bookPlan(C, soon(7), 'mercadopago', 'sinal');
+const t2 = r.rows?.[0];
+await asService(`select public.mp_booking_payment_update('${t2?.id}', 'approved', '302', 24)`);
+r = await as(P, `update public.bookings set status = 'cancelado' where id = '${t2?.id}' returning refund_amount, cancelled_by`);
+check('profissional cancelou: cliente recebe tudo de volta', r.ok && Number(r.rows[0].refund_amount) === 24 && r.rows[0].cancelled_by === 'profissional',
+  r.ok ? JSON.stringify(r.rows[0]) : r.error);
+
+// Falta
+r = await bookPlan(C, soon(9), 'mercadopago', 'total');
+const f1 = r.rows?.[0];
+await asService(`select public.mp_booking_payment_update('${f1?.id}', 'approved', '303', 80)`);
+r = await as(P, `update public.bookings set status = 'nao_compareceu' where id = '${f1?.id}'`);
+check('falta só depois do horário marcado', !r.ok && /depois do horário/.test(r.error), r.error);
+await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);
+  insert into public.bookings (id, user_id, professional_id, service_id, starts_at, source, payment_method, payment_plan)
+  values ('66666666-6666-6666-6666-666666666666', '${C}', '${ANA}', '${CORTE}', now() - interval '2 hours', 'app', 'mercadopago', 'total');`);
+await asService(`select public.mp_booking_payment_update('66666666-6666-6666-6666-666666666666', 'approved', '304', 80)`);
+r = await as(P, `update public.bookings set status = 'nao_compareceu' where id = '66666666-6666-6666-6666-666666666666' returning refund_amount, retained_amount, cancelled_by`);
+check('falta: profissional fica com o sinal e o resto volta', r.ok && Number(r.rows[0].retained_amount) === 24 && Number(r.rows[0].refund_amount) === 56,
+  r.ok ? JSON.stringify(r.rows[0]) : r.error);
+const noShow = (await db.query(`select body from public.notifications where user_id = '${C}' and title = 'Falta registrada'`)).rows[0];
+check('cliente é avisado da falta e da devolução', noShow?.body.includes('R$ 24,00') && noShow?.body.includes('R$ 56,00'), noShow?.body);
+
+// Prazo para pagar
+r = await bookPlan(C, slot(64), 'mercadopago', 'sinal');
+const e1 = r.rows?.[0];
+await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); update public.bookings set created_at = now() - interval '40 minutes' where id = '${e1?.id}';`);
+r = await as(C, `select public.expire_unpaid_bookings()`);
+check('cliente não dispara a limpeza de reservas', !r.ok, r.error);
+await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); select public.expire_unpaid_bookings();`);
+let e1b = await bk(e1?.id);
+check('reserva sem pagamento é liberada depois do prazo', e1b.status === 'cancelado' && e1b.cancelled_by === 'sistema', `${e1b.status}, ${e1b.cancelled_by}`);
+check('pagamentos em dia não são liberados', (await bk(f1?.id)).status === 'confirmado');
+r = await asService(`select public.mp_booking_payment_update('${e1?.id}', 'approved', '305', 24) x`);
+e1b = await bk(e1?.id);
+check('pagamento que chega depois da liberação é devolvido inteiro', e1b.payment_status === 'aprovado' && Number(e1b.refund_amount) === 24 && e1b.refund_status === 'pendente',
+  r.ok ? r.rows[0].x : r.error);
+
+// Plano e limites
+r = await as(P, `update public.professionals set prepay_mode = 'total' where id = '${ANA}'`);
+r = await bookPlan(C, slot(66), 'mercadopago', 'sinal');
+check('quem pede pagamento total não aceita só o sinal', !r.ok && /não trabalha com sinal/.test(r.error), r.error);
+await as(A, `select public.admin_save_booking_rules(10, 25, 48)`);
+r = await as(C, `select * from public.booking_payment_options('${ANA}')`);
+check('sinal do profissional respeita o novo máximo do admin', r.ok && Number(r.rows[0].deposit_percent) === 25 && r.rows[0].free_cancel_hours === 48, JSON.stringify(r.rows?.[0] ?? r.error));
+const kept48 = (await db.query(`select (starts_at - free_cancel_until) = interval '24 hours' ok from public.bookings where id = '${f1?.id}'`)).rows[0];
+check('mudar o prazo não altera reservas já feitas', kept48?.ok === true);
+r = await as(P, `update public.professionals set prepay_mode = 'nenhum', deposit_percent = null where id = '${ANA}'`);
+check('profissional volta para sem sinal', r.ok, r.error);
+await as(A, `select public.admin_save_booking_rules(20, 50, 24, 30)`);
+await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); update public.bookings set cancelled_at = now() - interval '20 minutes' where refund_status = 'pendente';`);
+const nRetry = (await db.query(`select public.retry_pending_refunds() n`)).rows[0].n;
+check('tarefa automática tenta de novo as devoluções pendentes', nRetry >= 3, `${nRetry} chamada(s)`);
+r = await as(C, `select public.retry_pending_refunds()`);
+check('tarefa de devolução fechada para clientes', !r.ok, r.error);
 
 const failed = results.filter((x) => !x.pass).length;
 console.log(`\n${results.length - failed}/${results.length} verificações passaram`);

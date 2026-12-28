@@ -1,8 +1,9 @@
 import { supabase } from './supabase'
 
 /**
- * Pagamentos no painel (migração 0020): credenciais do Mercado Pago da plataforma, regra de
- * "pagar no local" e contas conectadas pelos parceiros.
+ * Pagamentos no painel (migrações 0020 e 0021): credenciais do Mercado Pago da plataforma, regra
+ * de "pagar no local", limites do sinal, prazo de cancelamento grátis, contas conectadas pelos
+ * parceiros e devoluções.
  *
  * O token e o Client Secret vão direto para o cofre do banco (Vault) pela função
  * admin_save_payment_settings. O painel nunca recebe esses valores de volta: só uma dica
@@ -15,6 +16,35 @@ export interface PaymentSettings {
   tokenLive: boolean | null
   tokenSetAt: string | null
   clientSecretSetAt: string | null
+  depositMin: number
+  depositMax: number
+  freeCancelHours: number
+  paymentWindowMinutes: number
+}
+
+export interface BookingRules {
+  depositMin: number
+  depositMax: number
+  freeCancelHours: number
+  paymentWindowMinutes: number
+}
+
+export type RefundStatus = 'pendente' | 'feito' | 'falhou'
+
+export interface Refund {
+  bookingId: string
+  professionalId: string
+  startsAt: string
+  status: 'cancelado' | 'nao_compareceu' | string
+  cancelledBy: string | null
+  cancelledAt: string | null
+  paid: number
+  retained: number
+  amount: number
+  refundStatus: RefundStatus
+  error: string | null
+  attempts: number
+  refundedAt: string | null
 }
 
 export interface PartnerAccount {
@@ -64,7 +94,18 @@ export const redirectUrl = () => {
 
 /* Modo demonstração: guarda só a dica, como o banco faria. */
 const memory: { settings: PaymentSettings; audit: PaymentAudit[] } = {
-  settings: { allowPayLocal: true, clientId: '', tokenHint: null, tokenLive: null, tokenSetAt: null, clientSecretSetAt: null },
+  settings: {
+    allowPayLocal: true,
+    clientId: '',
+    tokenHint: null,
+    tokenLive: null,
+    tokenSetAt: null,
+    clientSecretSetAt: null,
+    depositMin: 20,
+    depositMax: 50,
+    freeCancelHours: 24,
+    paymentWindowMinutes: 30,
+  },
   audit: [],
 }
 
@@ -83,7 +124,61 @@ export async function getSettings(): Promise<PaymentSettings> {
     tokenLive: r.mp_token_live ?? null,
     tokenSetAt: r.mp_token_set_at ?? null,
     clientSecretSetAt: r.mp_client_secret_set_at ?? null,
+    depositMin: Number(r.deposit_min_percent ?? 20),
+    depositMax: Number(r.deposit_max_percent ?? 50),
+    freeCancelHours: Number(r.free_cancel_hours ?? 24),
+    paymentWindowMinutes: Number(r.payment_window_minutes ?? 30),
   }
+}
+
+/** Sinal mínimo e máximo, prazo de cancelamento grátis e tempo para pagar (0021). */
+export async function saveRules(input: BookingRules): Promise<void> {
+  const { depositMin, depositMax, freeCancelHours, paymentWindowMinutes } = input
+  if (![depositMin, depositMax, freeCancelHours, paymentWindowMinutes].every(Number.isFinite)) throw new Error('Preencha todos os campos com números.')
+  if (depositMin < 0 || depositMax > 100 || depositMin > depositMax) throw new Error('O sinal mínimo precisa ficar entre 0% e o máximo, e o máximo até 100%.')
+  if (freeCancelHours < 0 || freeCancelHours > 168) throw new Error('O prazo de cancelamento grátis vai de 0 a 168 horas (7 dias).')
+  if (paymentWindowMinutes < 10 || paymentWindowMinutes > 1440) throw new Error('O tempo para pagar vai de 10 minutos a 24 horas.')
+  if (!supabase) {
+    const s = memory.settings
+    const before = toRow({ ...s })
+    Object.assign(s, input)
+    memory.audit.unshift({ id: String(Date.now()), actorName: 'Você (demonstração)', at: new Date().toISOString(), before, after: toRow(s) })
+    return
+  }
+  const { error } = await sb().rpc('admin_save_booking_rules', {
+    p_deposit_min: depositMin,
+    p_deposit_max: depositMax,
+    p_free_cancel_hours: Math.round(freeCancelHours),
+    p_payment_window_minutes: Math.round(paymentWindowMinutes),
+  })
+  fail(error)
+}
+
+/** Devoluções de horários pagos pelo app que foram cancelados ou tiveram falta. */
+export async function listRefunds(): Promise<Refund[]> {
+  if (!supabase) return []
+  const { data, error } = await sb()
+    .from('bookings')
+    .select('id, professional_id, starts_at, status, cancelled_by, cancelled_at, paid_amount, retained_amount, refund_amount, refund_status, refund_error, refund_attempts, refunded_at')
+    .not('refund_status', 'is', null)
+    .order('cancelled_at', { ascending: false })
+    .limit(100)
+  fail(error)
+  return (data ?? []).map((b: Row) => ({
+    bookingId: b.id,
+    professionalId: b.professional_id,
+    startsAt: b.starts_at,
+    status: b.status,
+    cancelledBy: b.cancelled_by,
+    cancelledAt: b.cancelled_at,
+    paid: Number(b.paid_amount ?? 0),
+    retained: Number(b.retained_amount ?? 0),
+    amount: Number(b.refund_amount ?? 0),
+    refundStatus: b.refund_status,
+    error: b.refund_error,
+    attempts: Number(b.refund_attempts ?? 0),
+    refundedAt: b.refunded_at,
+  }))
 }
 
 export async function saveSettings(input: SaveInput): Promise<void> {
@@ -119,7 +214,13 @@ const toRow = (s: PaymentSettings): Row => ({
   mp_token_live: s.tokenLive,
   mp_token_set_at: s.tokenSetAt,
   mp_client_secret_set_at: s.clientSecretSetAt,
+  deposit_min_percent: s.depositMin,
+  deposit_max_percent: s.depositMax,
+  free_cancel_hours: s.freeCancelHours,
+  payment_window_minutes: s.paymentWindowMinutes,
 })
+
+export const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 /** Pergunta ao Mercado Pago (pela Edge Function mp-testar) se o token salvo funciona. */
 export async function testConnection(): Promise<TestResult> {

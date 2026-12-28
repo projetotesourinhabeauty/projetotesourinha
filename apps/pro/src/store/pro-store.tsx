@@ -221,8 +221,12 @@ export function ProProvider({ children }: { children: ReactNode }) {
 
   const setStatus = useCallback((id: string, status: AppointmentStatus) => {
     setState((s) => ({ ...s, appointments: s.appointments.map((a) => (a.id === id ? { ...a, status } : a)) }));
-    sync(() => remote.setBookingStatus(id, status));
-  }, [sync]);
+    sync(async () => {
+      await remote.setBookingStatus(id, status);
+      // Cancelamento e falta: recarrega para mostrar o que o banco decidiu sobre o dinheiro.
+      if (status === 'cancelado' || status === 'nao_compareceu') await refresh();
+    });
+  }, [sync, refresh]);
 
   const addAppointment = useCallback(async (a: NewAppointment): Promise<Result> => {
     if (isRemote && proId.current) {

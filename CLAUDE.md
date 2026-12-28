@@ -17,7 +17,7 @@ Marketplace de beleza e cuidados pessoais ligado à Associação Tesourinha: cli
 | `apps/admin` | Painel web da equipe Tesourinha e dos professores | React + Vite |
 | `apps/landing` | Site institucional | Vite |
 | `supabase/migrations` | Banco: tabelas, RLS, gatilhos, funções (`NNNN_descricao.sql`) | Postgres 17 |
-| `supabase/functions` | Edge Functions `enviar-push`, `mp-pagar`, `mp-webhook`, `mp-conectar`, `mp-testar` (código comum em `_shared/mp.ts`) | Deno |
+| `supabase/functions` | Edge Functions `enviar-push`, `mp-pagar`, `mp-webhook`, `mp-conectar`, `mp-testar`, `mp-devolver` (código comum em `_shared/mp.ts`) | Deno |
 | `supabase/tests` | Testes de segurança do banco em PGlite, sem Docker | Node |
 | `scripts/build-vercel.mjs` | Monta o site único: `/`, `/app`, `/profissional`, `/admin` (PWA) | Node |
 
