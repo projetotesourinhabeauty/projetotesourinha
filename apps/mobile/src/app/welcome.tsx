@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Logo } from '@/components/logo';
+import { Emblem } from '@/components/emblem';
 import { Button, Text } from '@/components/ui';
 import { heroPhotos } from '@/data/imagery';
 import { colors, spacing } from '@/theme';
@@ -41,7 +41,12 @@ export default function Welcome() {
       
       <Animated.View style={{ ...centered(READING_MAX), flex: 1, opacity: fade, transform: [{ translateY: rise }], paddingTop: insets.top + spacing.huge, paddingHorizontal: spacing.xxl }}>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <Logo />
+          <View style={{ alignItems: 'center' }}>
+            <Emblem width={210} />
+            <Text style={{ marginTop: spacing.md, fontSize: 12, letterSpacing: 3, fontWeight: '600', color: colors.textOnDarkSecondary }}>
+              BELEZA QUE TRANSFORMA
+            </Text>
+          </View>
           <View style={{ marginTop: spacing.huge, alignItems: 'center', gap: 4 }}>
             {PILLARS.map((p, i) => (
               <Text key={p} variant="title3" weight="500" color={i % 2 ? colors.textOnDarkSecondary : colors.white}>

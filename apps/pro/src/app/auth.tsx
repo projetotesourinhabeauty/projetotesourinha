@@ -1,15 +1,16 @@
 import { Icon } from '@/components/icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Segmented, Toggle } from '@/components/pro';
-import { ScissorsMark } from '@/components/logo';
+import { Emblem } from '@/components/emblem';
 import { Button, Chip, Field, PasswordChecklist, PasswordField, Text } from '@/components/ui';
 import { categories } from '@/data/catalog';
 import type { CategoryId } from '@/data/types';
 import { openPrivacy, openTerms } from '@/lib/account';
+import { cancelEntering, finishEntering, startEntering } from '@/lib/entering';
 import { haptic } from '@/lib/haptics';
 import { passwordProblem, passwordRules } from '@/lib/password';
 import { UFS } from '@/pro/places';
@@ -63,6 +64,8 @@ export default function Auth() {
     }
     setError('');
     setLoading(true);
+    Keyboard.dismiss();
+    startEntering();
     const profile = {
       name: name.trim(),
       email: email.trim().toLowerCase(),
@@ -80,12 +83,19 @@ export default function Auth() {
 
     if (remote) {
       void (async () => {
-        const res = isSignup ? await signUpWithEmail(profile, password) : await signInWithEmail(email, password);
+        const res = await (isSignup ? signUpWithEmail(profile, password) : signInWithEmail(email, password)).catch(() => ({
+          ok: false as const,
+          error: 'Não foi possível entrar. Confira sua internet e tente de novo.',
+        }));
         setLoading(false);
-        if (!res.ok) return fail(res.error);
+        if (!res.ok) {
+          cancelEntering();
+          return fail(res.error);
+        }
         haptic.success();
         router.dismissAll();
         router.replace('/');
+        finishEntering();
       })();
       return;
     }
@@ -103,6 +113,7 @@ export default function Auth() {
         router.dismissAll();
         router.replace('/(tabs)');
       }
+      finishEntering();
     }, 600);
   };
 
@@ -112,7 +123,7 @@ export default function Auth() {
         contentContainerStyle={{ ...centered(READING_MAX), padding: spacing.xxl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xxl }}
         keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <ScissorsMark size={44} />
+          <Emblem width={76} />
           <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={18} color={colors.textSecondary} />
           </Pressable>
