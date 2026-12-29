@@ -36,7 +36,7 @@ export default function Services() {
                     key={s.id}
                     left={<Image source={{ uri: servicePhoto(s, 160, 160) }} style={{ width: 44, height: 44, borderRadius: 10, opacity: o ? 1 : 0.45 }} contentFit="cover" transition={200} />}
                     title={s.name}
-                    subtitle={o ? `${formatPrice(o.price)} · ${formatDuration(o.durationMin)}` : `Média no app: a partir de ${formatPrice(s.priceFrom)}`}
+                    subtitle={o?.petTable ? `A partir de ${formatPrice(Math.min(...Object.values(o.petTable.sizes).map((x) => x.price)))} · por porte e pelagem` : o ? `${formatPrice(o.price)} · ${formatDuration(o.durationMin)}` : `Média no app: a partir de ${formatPrice(s.priceFrom)}`}
                     onPress={o ? () => router.push({ pathname: '/service/[id]', params: { id: s.id } }) : undefined}
                     right={
                       <Toggle

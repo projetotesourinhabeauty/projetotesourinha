@@ -6,7 +6,13 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
-const cat = await import(pathToFileURL(resolve('apps/mobile/src/data/catalog.ts')).href)
+const catalog = await import(pathToFileURL(resolve('apps/mobile/src/data/catalog.ts')).href)
+// O Pet Show entra na migração 0027 (a categoria ainda não existe na 0004, que já foi aplicada).
+const cat = {
+  ...catalog,
+  services: catalog.services.filter((s) => s.categoryId !== 'pet'),
+  professionals: catalog.professionals.filter((p) => !p.categoryIds.includes('pet')),
+}
 
 // UUID estável a partir do id de exemplo (o seed pode rodar mais de uma vez sem duplicar).
 const uuid = (key) => {

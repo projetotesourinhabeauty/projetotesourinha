@@ -274,13 +274,14 @@ export function Rating({ value, count, distanceKm, color = colors.textSecondary 
 /* Badge                                                               */
 /* ------------------------------------------------------------------ */
 
-export function Badge({ label, tone = 'brand', icon }: { label: string; tone?: 'brand' | 'success' | 'danger' | 'neutral' | 'dark'; icon?: IconName }) {
+export function Badge({ label, tone = 'brand', icon }: { label: string; tone?: 'brand' | 'success' | 'danger' | 'neutral' | 'dark' | 'gold'; icon?: IconName }) {
   const map = {
     brand: [colors.brandSoft, colors.brandDark],
     success: [colors.successSoft, '#1F8A3B'],
     danger: [colors.dangerSoft, colors.danger],
     neutral: [colors.surfaceMuted, colors.textSecondary],
     dark: ['rgba(0,0,0,0.75)', colors.white],
+    gold: [colors.black, colors.gold],
   } as const;
   const [bg, fg] = map[tone];
   return (

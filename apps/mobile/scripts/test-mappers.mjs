@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { overlapsBusy, toBusyRange, slotsBetween, toStartsAt, fromStartsAt, weekdayOf, toBooking, toProfessional } from '../src/data/mappers.ts';
+import { overlapsBusy, toBusyRange, slotsBetween, toStartsAt, fromStartsAt, weekdayOf, toBooking, toBookingPet, toProfessional, isPriveHour } from '../src/data/mappers.ts';
 assert.deepEqual(slotsBetween('09:00:00','12:00:00',60), ['09:00','10:00','11:00']);
 assert.deepEqual(slotsBetween('09:00','10:30',30), ['09:00','09:30','10:00']);
 assert.equal(toStartsAt('2026-12-01','14:00'), '2026-12-01T17:00:00.000Z');
@@ -23,3 +23,16 @@ const h = toBooking({id:'x',professional_id:'p',service_id:'s',starts_at:'2026-1
 assert.equal(h.place, 'domicilio');
 assert.equal(h.travelFee, 9);
 console.log('agenda ok');
+// Pet Show e Privé: boletim aninhado como objeto, lista ou vazio, e fim da faixa reservada fora dela.
+const pet = {pet_id:'t',name:'Thor',species:'cao',size:'M',coat:'longa',temperament:'reativo',price:'90.00',duration_min:75,weight_kg:'12.5',proposed_price:null};
+assert.equal(toBookingPet({...pet, pet_reports: null}).hasReport, false);
+assert.equal(toBookingPet({...pet, pet_reports: []}).hasReport, false);
+assert.equal(toBookingPet({...pet, pet_reports: {pet_id:'t'}}).hasReport, true);
+assert.equal(toBookingPet(pet).price, 90);
+assert.equal(toBookingPet(pet).proposedPrice, undefined);
+const reserved = [{weekday:2,start:'18:00',end:'20:00'}];
+assert.equal(isPriveHour(reserved, '2026-12-01', '18:00'), true);
+assert.equal(isPriveHour(reserved, '2026-12-01', '20:00'), false);
+assert.equal(isPriveHour(reserved, '2026-12-02', '18:00'), false);
+assert.equal(isPriveHour(undefined, '2026-12-01', '18:00'), false);
+console.log('pet e privé ok');

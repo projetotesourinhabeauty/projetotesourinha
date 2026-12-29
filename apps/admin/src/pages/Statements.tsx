@@ -209,7 +209,8 @@ export default function Statements() {
                     <td>{l.paidApp ? brl(l.paidApp) : '—'}{l.paymentPlan === 'sinal' && <div className="muted" style={{ fontSize: 12 }}>sinal</div>}</td>
                     <td>{l.paidLocal ? brl(l.paidLocal) : '—'}</td>
                     <td>
-                      {l.paidApp ? `${l.estimated ? '≈ ' : ''}${brl(l.commission)}` : <span className="muted">{brl(l.commissionLocal)} no local</span>}
+                      {l.paidApp > 0 && <>{l.estimated ? '≈ ' : ''}{brl(l.commission)} </>}
+                      {(!l.paidApp || l.commissionLocal > 0) && <span className="muted">{brl(l.commissionLocal)} no local</span>}
                     </td>
                     <td>{l.paidApp ? brl(l.fee) : '—'}</td>
                     <td style={{ fontWeight: 600 }}>{l.paidApp ? `${l.estimated ? '≈ ' : ''}${brl(l.net)}` : '—'}</td>

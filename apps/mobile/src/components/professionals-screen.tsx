@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { categories, professionals, services } from '@/data/catalog';
+import { beautyCategories, beautyProfessionals, services } from '@/data/catalog';
 import type { CategoryId } from '@/data/types';
 import { colors, spacing } from '@/theme';
 import { ProfessionalRow } from './cards';
@@ -20,7 +20,7 @@ export function ProfessionalsScreen({ back, initialCategory }: { back: boolean; 
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return professionals
+    return beautyProfessionals()
       .filter((p) => cat === 'todos' || p.categoryIds.includes(cat))
       .filter((p) => {
         if (!q) return true;
@@ -49,7 +49,7 @@ export function ProfessionalsScreen({ back, initialCategory }: { back: boolean; 
             <View style={{ marginHorizontal: -spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.xs }}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: spacing.xl, gap: spacing.sm }}>
                 <Chip label="Todos" active={cat === 'todos'} onPress={() => setCat('todos')} />
-                {categories.map((c) => (
+                {beautyCategories().map((c) => (
                   <Chip key={c.id} label={c.name} active={cat === c.id} onPress={() => setCat(c.id)} />
                 ))}
               </ScrollView>

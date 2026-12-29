@@ -4,6 +4,7 @@ import { Linking, Pressable, View } from 'react-native';
 
 import { Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Button, Card, Text } from '@/components/ui';
+import { appConfig, whatsappUrl } from '@/data/app-config';
 import { haptic } from '@/lib/haptics';
 import { colors, spacing } from '@/theme';
 
@@ -12,7 +13,7 @@ const FAQ = [
   ['Posso cancelar ou remarcar?', 'Sim. Em Agenda, toque em "Cancelar" ou "Remarcar" no cartão do agendamento.'],
   ['Os cursos são mesmo gratuitos?', 'Sim! Os cursos são oferecidos pela Associação Tesourinha, sem custo e com certificado.'],
   ['Como me candidato a uma vaga?', 'Cadastre seu currículo no Perfil e toque em "Candidatar-se" na vaga desejada.'],
-  ['Como pago pelo serviço?', 'No MVP o pagamento é feito diretamente no local com o profissional.'],
+  ['Como pago pelo serviço?', 'Pelo app, com Pix ou cartão, quando o profissional aceita. Se não, direto com ele no dia do atendimento.'],
 ];
 
 export default function Help() {
@@ -30,8 +31,10 @@ export default function Help() {
             {open === i && <Text variant="subhead" color={colors.textSecondary} style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }}>{a}</Text>}
           </Card>
         ))}
-        <View style={{ marginTop: spacing.lg }}>
-          <Button title="Falar com a equipe" icon="logo-whatsapp" variant="dark" onPress={() => Linking.openURL('https://wa.me/')} />
+        {/* Contatos definidos pelo admin na tela Ajustes. */}
+        <View style={{ marginTop: spacing.lg, gap: spacing.md }}>
+          {appConfig.supportWhatsapp && <Button title="Falar com a equipe" icon="logo-whatsapp" variant="dark" onPress={() => void Linking.openURL(whatsappUrl(appConfig.supportWhatsapp!))} />}
+          {appConfig.supportEmail && <Button title="Enviar e-mail" icon="mail-outline" variant="outline" onPress={() => void Linking.openURL(`mailto:${appConfig.supportEmail}`)} />}
         </View>
       </Sheet>
     </Screen>

@@ -49,6 +49,12 @@ export interface AdminBooking {
   homeArea?: string | null
   /** Parte do preço que é deslocamento. */
   travelFee?: number | null
+  /** Leva e traz do pet (senão, homeArea é domicílio). */
+  pickup?: boolean
+  /** Reservado pela área Privé. */
+  prive?: boolean
+  /** Pets do atendimento, com o porte. */
+  pets?: string | null
 }
 
 export type ApplicationStatus = 'nova' | 'em análise' | 'aprovada' | 'recusada'

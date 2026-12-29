@@ -1,4 +1,4 @@
-import { Award, Pencil, Plus, Star } from 'lucide-react'
+import { Award, Gem, Pencil, Plus, Star } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { Avatar, Badge, Drawer, Field, ImageUpload, PageHeader, SearchInput, Switch, useToast } from '../components/ui'
@@ -78,7 +78,7 @@ export default function Professionals() {
                       <Avatar name={p.name} color={p.avatarColor} src={p.imageUrl} />
                       <div>
                         <div className="t" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {p.name} {p.tesourinhaAlumni && <Award size={14} color="#FF6A13" />}
+                          {p.name} {p.tesourinhaAlumni && <Award size={14} color="#FF6A13" />} {p.prive && <Gem size={14} color="#B8863B" aria-label="Selo Privé" />}
                         </div>
                         <div className="s">{p.role} · {p.neighborhood}{p.city ? ` · ${p.city} - ${p.state}` : ' · sem cidade'}</div>
                         {p.alumniClaimed && !p.tesourinhaAlumni && <Badge tone="orange">Diz ser formado(a): conferir</Badge>}

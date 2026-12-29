@@ -1,7 +1,8 @@
-import { CalendarClock, CheckCircle2, Copy, Eye, EyeOff, KeyRound, Link2, ShieldCheck, Store, Users } from 'lucide-react'
+import { CalendarClock, CheckCircle2, ChevronRight, Copy, Eye, EyeOff, KeyRound, Link2, ShieldCheck, Users } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
-import { Badge, Field, PageHeader, Switch, useToast } from '../components/ui'
+import { Badge, Field, PageHeader, useToast } from '../components/ui'
 import {
   TOKEN_RE,
   brl,
@@ -11,13 +12,11 @@ import {
   listAudit,
   listRefunds,
   redirectUrl,
-  saveRules,
   saveSettings,
   saveWebhookSecret,
   testConnection,
   webhookUrl,
   when,
-  type BookingRules,
   type PartnerAccount,
   type PaymentAudit,
   type PaymentSettings,
@@ -67,7 +66,7 @@ export default function Payments() {
     <>
       <PageHeader
         title="Pagamentos"
-        subtitle="Conta do Mercado Pago da Tesourinha e regras de pagamento dos serviços. O token e a chave secreta ficam guardados criptografados no banco: depois de salvos, ninguém vê o valor de novo, nem pelo painel. Dá para trocar a qualquer momento."
+        subtitle="Conta do Mercado Pago da Tesourinha, parceiros conectados e devoluções. O token e a chave secreta ficam guardados criptografados no banco: depois de salvos, ninguém vê o valor de novo, nem pelo painel. Dá para trocar a qualquer momento."
       />
 
       {error && <div className="alert">{error}</div>}
@@ -103,34 +102,11 @@ export default function Payments() {
         />
       )}
 
-      {s && (
-        <div className="card card-pad" style={{ marginTop: 18, display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-          <Store size={22} style={{ color: 'var(--brand)', flexShrink: 0, marginTop: 2 }} />
-          <div style={{ flex: 1 }}>
-            <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Cliente pode escolher pagar no local</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-              Vale para profissionais que já conectaram o Mercado Pago. Desligado, a reserva com eles só é feita pagando pelo app (Pix ou cartão), e a comissão é sempre cobrada.
-              Profissionais sem conta conectada continuam recebendo no local.
-            </p>
-          </div>
-          <Switch
-            on={s.allowPayLocal}
-            label="Cliente pode escolher pagar no local"
-            onChange={(v) => void save({ allowPayLocal: v }, v ? 'Pagar no local liberado' : 'Pagamento pelo app obrigatório').catch((e) => setError(e instanceof Error ? e.message : String(e)))}
-          />
-        </div>
-      )}
-
-      {s && (
-        <RulesCard
-          settings={s}
-          onSave={async (r) => {
-            await saveRules(r)
-            toast('Regras de sinal e cancelamento salvas')
-            await load()
-          }}
-        />
-      )}
+      <Link to="/ajustes" className="card card-pad" style={{ marginTop: 18, display: 'flex', gap: 16, alignItems: 'center', color: 'inherit', textDecoration: 'none' }}>
+        <CalendarClock size={22} style={{ color: 'var(--brand)', flexShrink: 0 }} />
+        <span style={{ flex: 1, fontSize: 14 }}><strong>Pagar no local, sinal, cancelamento e falta</strong> agora ficam em Ajustes.</span>
+        <ChevronRight size={18} />
+      </Link>
 
       <Accounts accounts={accounts} />
       <Refunds refunds={refunds} />
@@ -412,66 +388,6 @@ function SignatureCard({ settings: s, status, onSave }: { settings: PaymentSetti
       <Help>
         No aplicativo da Tesourinha no Mercado Pago, abra <strong>Webhooks › Configurar notificação</strong>, cole a URL acima, marque o evento <strong>Pagamentos</strong> e salve. O Mercado Pago gera a assinatura secreta: copie e cole aqui.
       </Help>
-    </div>
-  )
-}
-
-function RulesCard({ settings: s, onSave }: { settings: PaymentSettings; onSave: (r: BookingRules) => Promise<void> }) {
-  const initial: BookingRules = { depositMin: s.depositMin, depositMax: s.depositMax, freeCancelHours: s.freeCancelHours, paymentWindowMinutes: s.paymentWindowMinutes }
-  const [f, setF] = useState(initial)
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const changed = (Object.keys(initial) as (keyof BookingRules)[]).some((k) => f[k] !== initial[k])
-  const num = (k: keyof BookingRules) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value === '' ? Number.NaN : Number(e.target.value) })
-  const val = (n: number) => (Number.isFinite(n) ? n : '')
-
-  const submit = async () => {
-    setErr('')
-    setBusy(true)
-    try {
-      await onSave(f)
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="card card-pad" style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-        <CalendarClock size={22} style={{ color: 'var(--brand)', flexShrink: 0, marginTop: 2 }} />
-        <div>
-          <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Sinal, cancelamento e falta</h3>
-          <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-            Cada profissional que recebe pelo app escolhe no app Pro: sem sinal, sinal de uma porcentagem (dentro dos limites abaixo) ou pagamento total na reserva.
-            O sinal nunca fica abaixo da comissão. Cancelou dentro do prazo, ou o profissional cancelou: o cliente recebe tudo de volta. Cancelou depois do prazo ou faltou:
-            o profissional fica com o sinal e o resto volta sozinho pelo Mercado Pago. Mudanças valem para reservas novas.
-          </p>
-        </div>
-      </div>
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
-        <Field label="Sinal mínimo (%)">
-          <input type="number" min={0} max={100} step={1} value={val(f.depositMin)} onChange={num('depositMin')} />
-        </Field>
-        <Field label="Sinal máximo (%)">
-          <input type="number" min={0} max={100} step={1} value={val(f.depositMax)} onChange={num('depositMax')} />
-        </Field>
-        <Field label="Cancelamento grátis até (horas antes)">
-          <input type="number" min={0} max={168} step={1} value={val(f.freeCancelHours)} onChange={num('freeCancelHours')} />
-        </Field>
-        <Field label="Tempo para pagar (minutos)">
-          <input type="number" min={10} max={1440} step={5} value={val(f.paymentWindowMinutes)} onChange={num('paymentWindowMinutes')} />
-        </Field>
-      </div>
-      <p className="muted" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5 }}>
-        Tempo para pagar: quem escolhe pagar pelo app e não conclui o pagamento nesse prazo perde a reserva, e o horário volta a ficar livre. Em cancelamento tardio ou falta de quem
-        escolheu um profissional sem sinal, vale o sinal mínimo.
-      </p>
-      {err && <div className="alert">{err}</div>}
-      <div>
-        <button className="btn primary" disabled={busy || !changed} onClick={() => void submit()}>{busy ? 'Salvando…' : 'Salvar regras'}</button>
-      </div>
     </div>
   )
 }

@@ -9,7 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookingCard } from '@/components/cards';
 import { NoticeBell } from '@/components/notices';
 import { Avatar, Badge, Button, IconTile, PressableScale, Rating, SectionHeader, Text } from '@/components/ui';
-import { association, categories, courses, professionals } from '@/data/catalog';
+import { AreaCards } from '@/components/area-cards';
+import { association, beautyCategories, beautyProfessionals, courses } from '@/data/catalog';
 import { categoryPhoto, courseCover, heroPhotos } from '@/data/imagery';
 import type { IconName } from '@/data/types';
 import { greeting } from '@/lib/format';
@@ -29,7 +30,7 @@ export default function Home() {
   const { user, bookings } = useApp();
   const next = bookings.find((b) => b.status === 'confirmado');
   const firstName = user?.name.split(' ')[0] ?? '';
-  const featured = [...professionals].sort((a, b) => b.rating - a.rating || b.reviewsCount - a.reviewsCount).slice(0, 6);
+  const featured = beautyProfessionals().sort((a, b) => b.rating - a.rating || b.reviewsCount - a.reviewsCount).slice(0, 6);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -63,7 +64,7 @@ export default function Home() {
 
         {/* Categorias */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={centered()} contentContainerStyle={{ paddingHorizontal: spacing.xl, gap: spacing.lg, paddingTop: spacing.xl }}>
-          {categories.map((c) => (
+          {beautyCategories().map((c) => (
             <PressableScale key={c.id} onPress={() => router.push({ pathname: '/professionals', params: { category: c.id } })} style={{ alignItems: 'center', gap: 8, width: 64 }}>
               <View style={styles.catCircle}>
                 <Image source={{ uri: categoryPhoto(c.id, 180) }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} accessibilityLabel={c.name} />
@@ -99,6 +100,9 @@ export default function Home() {
               </PressableScale>
             ))}
           </View>
+
+          {/* Pet Show e Privé */}
+          <AreaCards />
 
           {/* Loja */}
           <PressableScale onPress={() => router.push('/shop')} scaleTo={0.98} style={[styles.shopCard, shadow.floating]}>

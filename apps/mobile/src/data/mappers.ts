@@ -1,5 +1,5 @@
 import type {
-  Booking, BookingStatus, Course, CourseLevel, IconName, Job, JobType, Professional, Resume, Review, Service, ServiceOffer, UserProfile,
+  Booking, BookingPet, BookingStatus, Course, CourseLevel, IconName, Job, JobType, Professional, Resume, Review, Service, ServiceOffer, UserProfile,
 } from './types';
 
 /** Conversões entre as linhas do Supabase (snake_case) e os tipos do app. Funções puras, fáceis de testar. */
@@ -52,11 +52,14 @@ export const toOffer = (r: Row): ServiceOffer => ({
   price: num(r.price),
   durationMin: num(r.duration_min),
   place: r.place ?? 'local',
+  petTable: r.pet_table ?? undefined,
+  pickup: !!r.pickup || undefined,
+  privePrice: num(r.prive_price),
 });
 
 export function toProfessional(
   r: Row,
-  opts: { serviceIds: string[]; hours: Row[]; reviews: Row[]; offers?: Row[] },
+  opts: { serviceIds: string[]; hours: Row[]; reviews: Row[]; offers?: Row[]; priveHours?: Row[] },
 ): Professional {
   const byDay: Record<number, string[]> = {};
   for (const h of opts.hours) {
@@ -85,6 +88,9 @@ export function toProfessional(
     reviews: opts.reviews.map(toReview).sort((a, b) => b.date.localeCompare(a.date)),
     offers: opts.offers && Object.fromEntries(opts.offers.map((o) => [o.service_id, toOffer(o)])),
     homeService: !!r.home_service,
+    prive: !!r.prive,
+    priveHours: (opts.priveHours ?? []).map((h) => ({ weekday: h.weekday, start: hhmm(h.start_time), end: hhmm(h.end_time) })),
+    petVaccinesRequired: !!r.pet_vaccines_required,
   };
 }
 
@@ -190,12 +196,44 @@ export const toBooking = (r: Row): Booking => {
     refundAmount: num(r.refund_amount),
     refundStatus: r.refund_status ?? undefined,
     durationMin: num(r.duration_min),
-    place: r.place === 'domicilio' ? 'domicilio' : 'local',
+    place: r.place === 'domicilio' || r.place === 'leva_traz' ? r.place : 'local',
     addressId: r.address_id ?? undefined,
     travelFee: num(r.travel_fee),
     homeArea: r.home_area ?? undefined,
+    petIds: r.pet_ids ?? undefined,
+    petStage: r.pet_stage ?? undefined,
+    prive: r.prive || undefined,
   };
 };
+
+export const toBookingPet = (r: Row): BookingPet => ({
+  petId: r.pet_id,
+  name: r.name,
+  species: r.species,
+  breed: r.breed ?? undefined,
+  size: r.size,
+  coat: r.coat,
+  birthDate: r.birth_date ?? undefined,
+  weightKg: num(r.weight_kg),
+  temperament: r.temperament,
+  allergies: r.allergies ?? undefined,
+  notes: r.notes ?? undefined,
+  vetName: r.vet_name ?? undefined,
+  vetPhone: r.vet_phone ?? undefined,
+  photoUrl: r.photo_url ?? undefined,
+  price: Number(r.price),
+  durationMin: r.duration_min,
+  proposal: r.proposal ?? undefined,
+  proposedSize: r.proposed_size ?? undefined,
+  proposedCoat: r.proposed_coat ?? undefined,
+  proposedPrice: num(r.proposed_price),
+  // O boletim vem aninhado como objeto (chave única) ou lista, conforme a versão do PostgREST.
+  hasReport: Array.isArray(r.pet_reports) ? r.pet_reports.length > 0 : !!r.pet_reports,
+});
+
+/** O horário cai numa faixa reservada para membros Privé? */
+export const isPriveHour = (hours: { weekday: number; start: string; end: string }[] | undefined, day: string, time: string) =>
+  !!hours?.some((h) => h.weekday === weekdayOf(day) && time >= h.start && time < h.end);
 
 /** "09:30" -> 570 */
 export const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));

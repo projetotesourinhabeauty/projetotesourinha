@@ -752,6 +752,9 @@ create policy "pets_envio_propria_pasta" on storage.objects for insert to authen
   with check (bucket_id = 'pets' and (storage.foldername(name))[1] = (select auth.uid())::text);
 create policy "pets_remove_propria_pasta" on storage.objects for delete to authenticated
   using (bucket_id = 'pets' and (storage.foldername(name))[1] = (select auth.uid())::text);
+-- Quem exclui a conta apaga antes as próprias fotos: precisa enxergar a própria pasta.
+create policy "fotos_lista_propria_pasta" on storage.objects for select to authenticated
+  using (bucket_id = 'fotos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 -- As consultas abaixo passam pelo RLS das tabelas: só acha o arquivo quem pode ver a vacina ou o boletim.
 create policy "pets_leitura" on storage.objects for select to authenticated using (
   bucket_id = 'pets' and (
@@ -896,3 +899,66 @@ begin
 end $$;
 revoke execute on function public.send_pet_reminders() from public, anon, authenticated;
 select cron.schedule('lembretes-pets', '0 13 * * *', $$select public.send_pet_reminders()$$);  -- 10h em Brasília
+
+-- Extrato (0022): quando o porte corrigido aumenta o preço de um horário já pago pelo app, a comissão da
+-- diferença paga no local entra em comissao_local. O resto da função é igual.
+create or replace function public.partner_statement(p_professional uuid, p_from timestamptz, p_to timestamptz)
+returns table (
+  booking_id uuid, starts_at timestamptz, status text, service_id uuid, user_id uuid,
+  payment_method text, payment_plan text, payment_status text,
+  bruto numeric, pago_app numeric, pago_local numeric, devolvido numeric,
+  comissao numeric, comissao_local numeric, taxa numeric, liquido_app numeric,
+  repasse_em timestamptz, repasse_status text, estimado boolean)
+language plpgsql stable set search_path = public as $$
+begin
+  if not public.is_admin() and p_professional is distinct from public.my_professional_id() then
+    raise exception 'Você só vê o extrato do seu próprio cadastro';
+  end if;
+  return query
+  with b as (
+    select bk.*,
+           case when bk.payment_method = 'mercadopago' and bk.payment_status in ('aprovado', 'estornado')
+                then coalesce(bk.paid_amount, 0) else 0 end as v_paid,
+           case when bk.refund_status in ('feito', 'pendente') then coalesce(bk.refund_amount, 0) else 0 end as v_refund
+      from public.bookings bk
+     where bk.professional_id = p_professional
+       and bk.source = 'app'
+       and bk.starts_at >= p_from and bk.starts_at < p_to
+       and (bk.status = 'concluido'
+            or (bk.status in ('cancelado', 'nao_compareceu') and bk.payment_method = 'mercadopago'
+                and bk.payment_status in ('aprovado', 'estornado')))
+  ), c as (
+    select b.*,
+           greatest(b.v_paid - b.v_refund, 0) as v_kept,
+           -- Comissão descontada pelo app: a informada pelo Mercado Pago; sem ela, a da reserva
+           -- (proporcional ao que ficou, em devolução parcial). Devolução total: nada.
+           case when b.v_paid = 0 or b.v_paid - b.v_refund <= 0.009 then 0
+                when b.mp_app_fee_amount is not null and b.v_refund = 0 then b.mp_app_fee_amount
+                else round(least(coalesce(b.commission_amount, 0), b.v_paid)
+                           * (b.v_paid - b.v_refund) / nullif(b.v_paid, 0), 2) end as v_comm
+      from b
+  )
+  select c.id, c.starts_at, c.status::text, c.service_id, c.user_id,
+         c.payment_method, c.payment_plan, c.payment_status,
+         case when c.status = 'concluido' then coalesce(c.price, 0) else c.v_kept end,
+         c.v_paid,
+         case when c.status = 'concluido' then greatest(coalesce(c.price, 0) - c.v_paid, 0) else 0 end,
+         c.v_refund,
+         c.v_comm,
+         case when c.v_paid = 0 then coalesce(c.commission_amount, 0)
+              when c.status = 'concluido' and c.v_refund = 0 then greatest(coalesce(c.commission_amount, 0) - c.v_comm, 0)
+              else 0 end,
+         case when c.v_kept > 0 then coalesce(c.mp_fee_amount, 0) else 0 end,
+         case when c.v_kept > 0 then c.v_kept - c.v_comm - coalesce(c.mp_fee_amount, 0) else 0 end,
+         c.money_release_date,
+         case when c.v_paid = 0 then null
+              when c.v_kept <= 0 then 'devolvido'
+              when c.money_release_date is null then 'aguardando'
+              when c.money_release_date <= now() then 'liberado'
+              else 'a_liberar' end,
+         c.v_paid > 0 and (c.mp_app_fee_amount is null or c.mp_fee_amount is null or (c.v_refund > 0 and c.v_kept > 0))
+    from c
+   order by c.starts_at;
+end $$;
+revoke execute on function public.partner_statement(uuid, timestamptz, timestamptz) from public, anon;
+grant execute on function public.partner_statement(uuid, timestamptz, timestamptz) to authenticated;

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
+import { AppointmentPets } from '@/components/appointment-pets';
 import { StatusBadge } from '@/components/pro';
 import { BottomBar, Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Avatar, Badge, Button, Card, EmptyState, IconTile, ListGroup, ListRow, Text } from '@/components/ui';
@@ -48,7 +49,7 @@ export default function AppointmentDetail() {
     ? undefined
     : deposit
       ? `O sinal já está na sua conta do Mercado Pago. ${first} paga ${formatPrice(Math.max(appt.price - paid, 0))} no atendimento.`
-      : 'O valor já está na sua conta do Mercado Pago, com a comissão descontada.';
+      : `O valor já está na sua conta do Mercado Pago, com a comissão descontada.${appt.price - paid > 0.009 ? ` Faltam ${formatPrice(appt.price - paid)}, pagos no atendimento.` : ''}`;
   const refundLabel = { pendente: 'em andamento', feito: 'feita', falhou: 'com problema: a Tesourinha vai acompanhar' }[appt.refundStatus ?? 'pendente'];
   const history = appointments.filter((a) => a.clientName === appt.clientName && a.id !== appt.id && a.status === 'concluido');
 
@@ -73,6 +74,7 @@ export default function AppointmentDetail() {
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
             <StatusBadge status={appt.status} overdue={open && started} />
             {appt.firstVisit && <Badge label="1ª VEZ" tone="dark" />}
+            {appt.prive && <Badge label="PRIVÉ" tone="gold" icon="diamond-outline" />}
             <Badge label={appt.source === 'app' ? 'PELO APP' : 'ENCAIXE'} tone="neutral" icon={appt.source === 'app' ? 'phone-portrait' : 'create'} />
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm, alignSelf: 'stretch', marginTop: spacing.sm }}>
@@ -87,6 +89,15 @@ export default function AppointmentDetail() {
             <Button title="Ligar" icon="call" size="md" variant="outline" style={{ flex: 1 }} onPress={() => callPhone(appt.clientPhone)} />
           </View>
         </Card>
+
+        {appt.prive && (
+          <Card style={{ backgroundColor: colors.black, gap: 4 }}>
+            <Text variant="headline" color={colors.gold}>Atendimento Privé</Text>
+            <Text variant="footnote" color={colors.textOnDarkSecondary}>Você assinou o termo de sigilo: nada de fotos, comentários ou menções sem autorização por escrito.</Text>
+          </Card>
+        )}
+
+        {!!appt.pets?.length && <AppointmentPets appt={appt} />}
 
         <ListGroup title="Serviço">
           <ListRow left={<IconTile icon={service?.icon ?? 'cut-outline'} size={40} />} title={service?.name ?? 'Serviço'} subtitle={`${appt.time} – ${endTime(appt.time, appt.durationMin)} · ${formatDuration(appt.durationMin)}`} value={formatPrice(appt.price)} />
@@ -117,7 +128,7 @@ export default function AppointmentDetail() {
 
         {appt.atHome && (
           <ListGroup
-            title="Atendimento a domicílio"
+            title={appt.pickup ? 'Leva e traz' : 'Atendimento a domicílio'}
             footer={place ? 'Use o endereço só para este atendimento. Ele some do app 2 dias depois.' : open ? 'O endereço completo aparece aqui quando o pagamento da reserva for confirmado.' : undefined}>
             <ListRow
               icon="location-outline"
@@ -126,7 +137,7 @@ export default function AppointmentDetail() {
               onPress={street ? () => openMaps(`${street}, ${cityLine}, ${place!.cep}`) : undefined}
             />
             {place?.reference ? <ListRow icon="information-circle-outline" title="Referência" subtitle={place.reference} /> : null}
-            <ListRow icon="navigate-outline" title="Deslocamento" subtitle={`Cerca de ${appt.distanceKm ?? '?'} km · ${appt.travelMin ?? 0} min bloqueados antes e depois`} value={formatPrice(appt.travelFee ?? 0)} />
+            <ListRow icon="navigate-outline" title={appt.pickup ? 'Taxa do leva e traz' : 'Deslocamento'} subtitle={`Cerca de ${appt.distanceKm ?? '?'} km · ${appt.travelMin ?? 0} min bloqueados antes e depois`} value={formatPrice(appt.travelFee ?? 0)} />
           </ListGroup>
         )}
 

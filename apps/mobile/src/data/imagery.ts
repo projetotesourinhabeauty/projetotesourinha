@@ -32,6 +32,10 @@ export const photos = {
   facial: U('photo-1552693673-1bf958298935'),
   faceMassage: U('photo-1741934023052-26baf5535088'),
   stones: U('photo-1600334089648-b0d9d3028eb2'),
+  // pets
+  petBath: U('photo-1611173622933-91942d394b04'),
+  petGroom: U('photo-1719464454959-9cf304ef4774'),
+  petHappy: U('photo-1548199973-03cce0bbc87b'),
   // maquiagem e produtos
   brushes: U('photo-1516975080664-ed2fc6a32937'),
   products: U('photo-1760895535234-2c39c57cf187'),
@@ -49,6 +53,7 @@ const BY_CATEGORY: Record<string, Pic> = {
   spa: photos.stones,
   maquiagem: photos.brushes,
   gestao: photos.salonBright,
+  pet: photos.petGroom,
 };
 
 const BY_SERVICE: Record<string, Pic> = {
@@ -64,6 +69,9 @@ const BY_SERVICE: Record<string, Pic> = {
   's-depilacao': photos.facialSpa,
   's-spa': photos.stones,
   's-make': photos.brushes,
+  's-pet-banho': photos.petBath,
+  's-pet-spa': photos.petBath,
+  's-pet-hidratacao': photos.petBath,
 };
 
 const COURSE_BY_CATEGORY: Record<string, Pic> = {
@@ -108,4 +116,6 @@ export const heroPhotos = {
   shop: photos.products,
   association: photos.classBw,
   jobs: photos.salonBright,
+  pet: photos.petHappy,
+  prive: photos.salonDark,
 };

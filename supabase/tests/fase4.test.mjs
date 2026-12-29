@@ -284,6 +284,21 @@ check('membro usa o horário reservado', r.ok, r.error);
 r = await pv(C2, at(35, 22), false);
 check('fora da faixa reservada, todos marcam', r.ok, r.error);
 
+// ---------- Fotos do perfil e extrato ----------
+await db.exec(`${su} insert into storage.objects (bucket_id, name) values ('fotos', '${C}/pet-1.jpg'), ('fotos', '${C2}/pet-2.jpg');`);
+r = await as(C, `select name from storage.objects where bucket_id = 'fotos'`);
+check('cada pessoa lista só a própria pasta de fotos', r.ok && r.rows.length === 1 && r.rows[0].name.startsWith(C), JSON.stringify(r.rows ?? r.error));
+
+// Pago pelo app (R$ 100, comissão de 10% retida); depois o porte corrigido leva o preço a R$ 130.
+await db.exec(`${su} insert into public.bookings (id, user_id, professional_id, service_id, starts_at, source, price) values ('88888888-8888-8888-8888-888888888888', '${C2}', '${ANA}', '${CORTE}', now() - interval '20 days', 'app', 100);
+  set session_replication_role = replica;
+  update public.bookings set price = 130, commission_percent = 10, commission_cap = null, travel_fee = 0, payment_method = 'mercadopago', payment_status = 'aprovado', paid_amount = 100,
+    mp_app_fee_amount = 10, mp_fee_amount = 1, status = 'concluido' where id = '88888888-8888-8888-8888-888888888888';
+  set session_replication_role = origin;`);
+r = await as(P, `select * from public.partner_statement('${ANA}', now() - interval '21 days', now() - interval '19 days') where booking_id = '88888888-8888-8888-8888-888888888888'`);
+check('extrato mostra a comissão da diferença paga no local', r.ok && r.rows.length === 1 && Number(r.rows[0].comissao) === 10 && Number(r.rows[0].comissao_local) === 3 && Number(r.rows[0].pago_local) === 30, JSON.stringify(r.rows ?? r.error));
+await db.exec(`${su} set session_replication_role = replica; delete from public.bookings where id = '88888888-8888-8888-8888-888888888888'; set session_replication_role = origin;`);
+
 // ---------- Concierge e garantia ----------
 const ask = (uid, kind, booking = 'null') => as(uid, `select public.open_concierge_request('${kind}', 'Preciso de equipe para o casamento', null, 'Jardins', ${booking}) id`);
 r = await ask(C2, 'noiva');

@@ -1,4 +1,7 @@
-import type { BookingPlace, Professional, Service } from './types';
+import { appConfig } from './app-config';
+import { isPet, services } from './catalog';
+import { petFrom } from './pets';
+import type { Booking, BookingPlace, Professional, Service } from './types';
 import { formatDuration, formatPrice } from '@/lib/format';
 import { friendlyError, supabase } from '@/lib/supabase';
 
@@ -30,15 +33,30 @@ export function servicePlaces(pro: Professional, serviceId: string): BookingPlac
   const out: BookingPlace[] = [];
   if (place !== 'domicilio') out.push('local');
   if (place !== 'local' && pro.homeService) out.push('domicilio');
+  if (place !== 'domicilio' && pro.homeService && pro.offers?.[serviceId]?.pickup) out.push('leva_traz');
   return out;
 }
 
-export const priceFor = (pro: Professional, s: Service) => pro.offers?.[s.id]?.price ?? s.priceFrom;
+/** Serviços deste profissional que dá para reservar agora (com prive, só os da área Privé). */
+export const bookableServices = (pro: Professional, prive = false) =>
+  services.filter(
+    (s) =>
+      pro.serviceIds.includes(s.id) &&
+      servicePlaces(pro, s.id).length > 0 &&
+      (isPet(s) ? !prive && appConfig.petArea === 'ligada' : !prive || pro.offers?.[s.id]?.privePrice != null),
+  );
+
+/** Onde é o atendimento, para os cartões. */
+export const placeText = (b: Booking, pro: Professional) =>
+  b.place === 'domicilio' ? `Na sua casa, ${b.homeArea}` : b.place === 'leva_traz' ? `Leva e traz, ${b.homeArea}` : pro.neighborhood;
+
+export const priceFor = (pro: Professional, s: Service, prive = false) =>
+  (prive ? pro.offers?.[s.id]?.privePrice : undefined) ?? pro.offers?.[s.id]?.price ?? s.priceFrom;
 export const durationFor = (pro: Professional, s: Service) => pro.offers?.[s.id]?.durationMin ?? s.durationMin;
 
 /** "1h · R$ 90,00": o preço do profissional; na demonstração, o do catálogo. */
-export const offerText = (pro: Professional, s: Service) =>
-  `${formatDuration(durationFor(pro, s))} · ${pro.offers ? '' : 'a partir de '}${formatPrice(priceFor(pro, s))}`;
+export const offerText = (pro: Professional, s: Service, prive = false) =>
+  isPet(s) ? `A partir de ${formatPrice(petFrom(pro, s))} · por porte e pelagem` : `${formatDuration(durationFor(pro, s))} · ${pro.offers ? '' : 'a partir de '}${formatPrice(priceFor(pro, s, prive))}`;
 
 export const addressLine = (a: Omit<Address, 'id' | 'label'>) =>
   [`${a.street}, ${a.number}`, a.complement, a.neighborhood, `${a.city}/${a.state}`].filter(Boolean).join(' · ');

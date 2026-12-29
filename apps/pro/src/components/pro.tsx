@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, Switch, View } from 'react-native';
 
 import { findService } from '@/data/catalog';
+import { petNames } from '@/data/pets';
 import type { IconName } from '@/data/types';
 import { formatPrice } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
@@ -82,12 +83,14 @@ export function AppointmentCard({ appt, overdue, highlight }: { appt: Appointmen
           {appt.clientName}
         </Text>
         <Text variant="footnote" color={colors.textSecondary} numberOfLines={1}>
-          {service?.name ?? 'Serviço'} · {formatPrice(appt.price)}
+          {service?.name ?? 'Serviço'}{appt.pets?.length ? ` · ${petNames(appt.pets)}` : ''} · {formatPrice(appt.price)}
         </Text>
         <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
           <StatusBadge status={appt.status} overdue={overdue} />
           {appt.firstVisit && <Badge label="1ª VEZ" tone="dark" />}
-          {appt.atHome && <Badge label="A DOMICÍLIO" tone="dark" icon="home" />}
+          {appt.atHome && (appt.pickup ? <Badge label="LEVA E TRAZ" tone="dark" icon="car-outline" /> : <Badge label="A DOMICÍLIO" tone="dark" icon="home" />)}
+          {appt.prive && <Badge label="PRIVÉ" tone="gold" icon="diamond-outline" />}
+          {appt.pets?.some((p) => p.temperament === 'reativo' || p.allergies) && <Badge label="ATENÇÃO AO PET" tone="danger" icon="alert-circle" />}
           {appt.source === 'encaixe' && <Badge label="ENCAIXE" tone="neutral" />}
         </View>
       </View>

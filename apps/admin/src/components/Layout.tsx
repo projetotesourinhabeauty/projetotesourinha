@@ -1,7 +1,8 @@
-import { BadgePercent, Briefcase, CalendarDays, CreditCard, GraduationCap, Landmark, LayoutDashboard, LogOut, Menu, Medal, ShoppingBag, Scissors, Sparkles, Users } from 'lucide-react'
-import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { BadgePercent, Briefcase, CalendarDays, CreditCard, Gem, GraduationCap, Landmark, LayoutDashboard, LogOut, Menu, Medal, ShoppingBag, Scissors, Settings, Sparkles, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
+import { countPrivePending } from '../data/prive'
 import { today, useStore } from '../data/store'
 import logo from '../shared/logo-horizontal.webp'
 import { Brand } from './ui'
@@ -12,6 +13,13 @@ export default function Layout() {
   const todayCount = db.bookings.filter((b) => b.date === today() && b.status === 'confirmado').length
   const newApps = db.applications.filter((a) => a.status === 'nova').length
 
+  const [privePending, setPrivePending] = useState(0)
+  const { pathname } = useLocation()
+  // A cada troca de tela: pedidos novos ao concierge e candidaturas esperando resposta.
+  useEffect(() => {
+    void countPrivePending().then(setPrivePending)
+  }, [pathname])
+
   const links = [
     { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
     { to: '/agendamentos', label: 'Agendamentos', icon: CalendarDays, count: todayCount },
@@ -21,6 +29,7 @@ export default function Layout() {
     { section: 'Catálogo' },
     { to: '/profissionais', label: 'Profissionais', icon: Scissors },
     { to: '/servicos', label: 'Serviços', icon: Sparkles },
+    { to: '/prive', label: 'Privé', icon: Gem, count: privePending },
     { section: 'Associação' },
     { to: '/loja', label: 'Loja', icon: ShoppingBag },
     { to: '/cursos', label: 'Cursos', icon: GraduationCap },
@@ -28,6 +37,8 @@ export default function Layout() {
     { section: 'Pessoas' },
     { to: '/usuarios', label: 'Usuários', icon: Users },
     { to: '/pontos', label: 'Pontos e níveis', icon: Medal },
+    { section: 'Sistema' },
+    { to: '/ajustes', label: 'Ajustes', icon: Settings },
   ] as const
 
   return (

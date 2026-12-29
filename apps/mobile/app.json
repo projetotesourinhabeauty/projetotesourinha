@@ -54,6 +54,13 @@
           "cameraPermission": "O Tesourinha Beauty usa a câmera para ler o QR Code da chamada nas aulas.",
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Tesourinha Beauty usa suas fotos para a ficha do seu pet e a carteira de vacinação.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

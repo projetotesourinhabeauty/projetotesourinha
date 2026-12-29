@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar, Button, Card, Text } from '@/components/ui';
 import { findProfessional, findService } from '@/data/catalog';
+import { petNames } from '@/data/pets';
 import { formatDayLong, formatDuration, formatPrice } from '@/lib/format';
 import { useApp } from '@/store/app-store';
 import { colors, spacing } from '@/theme';
@@ -75,7 +76,10 @@ export default function BookingSuccess() {
                 ['time-outline', `${booking.time} · ${formatDuration(booking.durationMin ?? service.durationMin)}`],
                 booking.place === 'domicilio'
                   ? ['home-outline', `A domicílio · ${booking.homeArea}${booking.travelFee ? ` · deslocamento ${formatPrice(booking.travelFee)}` : ''}`]
-                  : ['location-outline', pro.neighborhood],
+                  : booking.place === 'leva_traz'
+                    ? ['car-outline', `Leva e traz · ${booking.homeArea}${booking.travelFee ? ` · ${formatPrice(booking.travelFee)}` : ''}`]
+                    : ['location-outline', pro.neighborhood],
+                ...(booking.pets?.length ? [['paw-outline', `Para ${petNames(booking.pets)}`]] : []),
                 ['cash-outline', payLine],
               ].map(([icon, label]) => (
                 <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

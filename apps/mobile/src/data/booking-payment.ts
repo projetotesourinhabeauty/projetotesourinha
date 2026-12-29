@@ -93,7 +93,9 @@ export function moneyNote(b: Booking): string | null {
     return text.charAt(0).toUpperCase() + text.slice(1) + '.';
   }
   if (b.status !== 'confirmado' || !isPaid(b)) return null;
-  const rest = b.paymentPlan === 'sinal' && b.price != null ? ` Restante no local: ${formatPrice(Math.max(b.price - (b.paidAmount ?? 0), 0))}.` : '';
+  // Resta algo a pagar quando foi só o sinal ou quando o preço do pet mudou na chegada, com o aceite do tutor.
+  const left = Math.max((b.price ?? 0) - (b.paidAmount ?? 0), 0);
+  const rest = b.price != null && (b.paymentPlan === 'sinal' || left > 0.005) ? ` Restante no atendimento: ${formatPrice(left)}.` : '';
   if (!b.freeCancelUntil) return rest.trim() || null;
   if (freeCancel(b)) return `Cancelamento grátis até ${formatWhen(b.freeCancelUntil)}.${rest}`;
   return `Prazo de cancelamento grátis encerrado: se cancelar ou faltar, o sinal de ${formatPrice(Math.min(b.depositAmount ?? 0, b.paidAmount ?? 0))} fica com o profissional.${rest}`;

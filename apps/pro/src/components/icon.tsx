@@ -83,6 +83,11 @@ import {
   Keyboard,
   ShoppingBag,
   ShoppingCart,
+  PawPrint,
+  Car,
+  Gem,
+  Copy,
+  MessagesSquare,
   type LucideIcon,
 } from 'lucide-react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -223,6 +228,12 @@ const MAP = {
   'keypad-outline': def('keyboard', Keyboard),
   'bag-handle-outline': def('bag', ShoppingBag),
   'cart-outline': def('cart', ShoppingCart),
+  paw: def('pawprint.fill', PawPrint, true),
+  'paw-outline': def('pawprint', PawPrint),
+  'car-outline': def('car', Car),
+  'diamond-outline': def('diamond', Gem),
+  'copy-outline': def('doc.on.doc', Copy),
+  'chatbubbles-outline': def('bubble.left.and.bubble.right', MessagesSquare),
   'bag-handle': def('bag.fill', ShoppingBag, true),
 } satisfies Record<Exclude<IconName, (typeof BRANDS)[number]>, Def>;
 

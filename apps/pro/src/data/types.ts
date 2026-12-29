@@ -2,12 +2,14 @@ import type { IconName } from './icons';
 
 export type { IconName };
 
-export type CategoryId = 'cabelo' | 'barba' | 'estetica' | 'unhas' | 'depilacao' | 'spa' | 'maquiagem';
+export type CategoryId = 'cabelo' | 'barba' | 'estetica' | 'unhas' | 'depilacao' | 'spa' | 'maquiagem' | 'pet';
 
 export interface Category {
   id: CategoryId;
   name: string;
   icon: IconName;
+  /** Área do app: 'beleza' ou 'pet'. */
+  vertical?: string;
 }
 
 export interface Service {
@@ -38,6 +40,35 @@ export interface ServiceOffer {
   price?: number;
   durationMin?: number;
   place: ServicePlace;
+  /** Pet Show: preço e tempo por porte e pelagem. */
+  petTable?: PetTable;
+  /** Pet Show: busca e devolve o pet. */
+  pickup?: boolean;
+  /** Preço na área Privé; vazio: serviço fora do Privé. */
+  privePrice?: number;
+}
+
+export type PetSpecies = 'cao' | 'gato';
+export type PetSize = 'P' | 'M' | 'G' | 'GG';
+export type PetCoat = 'curta' | 'media' | 'longa';
+
+export interface PetRate {
+  price: number;
+  min: number;
+}
+
+/** Porte ou espécie fora da tabela não é atendido. A pelagem soma preço e tempo. */
+export interface PetTable {
+  species: PetSpecies[];
+  sizes: Partial<Record<PetSize, PetRate>>;
+  coats?: Partial<Record<Exclude<PetCoat, 'curta'>, PetRate>>;
+}
+
+/** Faixa de horário reservada para membros Privé. */
+export interface PriveHour {
+  weekday: number;
+  start: string; // HH:mm
+  end: string;
 }
 
 export interface Professional {
@@ -64,6 +95,11 @@ export interface Professional {
   offers?: Record<string, ServiceOffer>;
   /** Atende a domicílio no momento. */
   homeService?: boolean;
+  /** Selo Tesourinha Privé. */
+  prive?: boolean;
+  priveHours?: PriveHour[];
+  /** Pet Show: só atende com raiva e múltipla em dia. */
+  petVaccinesRequired?: boolean;
 }
 
 export type CourseLevel = 'Iniciante' | 'Intermediário' | 'Avançado';
@@ -142,9 +178,43 @@ export interface Booking {
   addressId?: string;
   travelFee?: number;
   homeArea?: string;
+  /** Pet Show: pets do atendimento. Os detalhes (preço, porte, boletim) chegam depois, em pets. */
+  petIds?: string[];
+  petStage?: PetStage;
+  pets?: BookingPet[];
+  /** Reservado pela área Privé. */
+  prive?: boolean;
 }
 
-export type BookingPlace = 'local' | 'domicilio';
+export type PetStage = 'a_caminho' | 'recebido' | 'em_atendimento' | 'pronto' | 'entregando' | 'entregue';
+
+/** Ficha do pet copiada no momento da reserva. */
+export interface BookingPet {
+  petId: string;
+  name: string;
+  species: PetSpecies;
+  breed?: string;
+  size: PetSize;
+  coat: PetCoat;
+  birthDate?: string;
+  weightKg?: number;
+  temperament: 'docil' | 'ansioso' | 'reativo';
+  allergies?: string;
+  notes?: string;
+  vetName?: string;
+  vetPhone?: string;
+  photoUrl?: string;
+  price: number;
+  durationMin: number;
+  /** Porte corrigido na chegada; o preço novo só vale com o aceite do tutor. */
+  proposal?: 'pendente' | 'aceita' | 'recusada';
+  proposedSize?: PetSize;
+  proposedCoat?: PetCoat;
+  proposedPrice?: number;
+  hasReport?: boolean;
+}
+
+export type BookingPlace = 'local' | 'domicilio' | 'leva_traz';
 
 export type PaymentMethod = 'local' | 'mercadopago';
 export type PaymentStatus = 'pendente' | 'aprovado' | 'recusado' | 'estornado';

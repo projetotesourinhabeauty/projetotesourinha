@@ -33,6 +33,10 @@ export const colors = {
   danger: '#FF3B30',
   dangerSoft: '#FFECEB',
   info: '#0A84FF',
+
+  // Tesourinha Privé: dourado da marca sobre preto
+  gold: '#D9B25F',
+  goldSoft: 'rgba(217,178,95,0.14)',
 } as const;
 
 export const spacing = {
@@ -107,5 +111,6 @@ export const shadow = {
 export const gradients = {
   brand: ['#FF8A3D', '#FF6A13', '#F2540A'] as const,
   dark: ['#2A2A2D', '#0B0B0C'] as const,
+  gold: ['#F0D08A', '#D9B25F', '#B68A35'] as const,
   hero: ['#1C1C1E', '#0B0B0C'] as const,
 };
