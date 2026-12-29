@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { CourseRow } from '@/components/cards';
-import { ScissorsMark } from '@/components/logo';
+import { Emblem } from '@/components/emblem';
 import { Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Chip, PressableScale, Text } from '@/components/ui';
 import { courseCategories, courses } from '@/data/catalog';
@@ -31,7 +31,7 @@ export default function Courses() {
             <Text variant="title3" color={colors.white} weight="700">TRANSFORMA VIDAS</Text>
             <Text variant="footnote" color={colors.textOnDarkSecondary} style={{ marginTop: 4 }}>Cursos 100% gratuitos com certificado</Text>
           </View>
-          <ScissorsMark size={64} />
+          <Emblem width={84} />
         </PressableScale>
       </Sheet>
     </Screen>

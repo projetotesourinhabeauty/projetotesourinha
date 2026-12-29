@@ -27,7 +27,6 @@ const shared = [
   'data/remote-catalog.ts',
   'components/ui.tsx',
   'components/screen.tsx',
-  'components/logo.tsx',
   'components/desktop-frame.tsx',
   'components/desktop-frame.web.tsx',
   'components/calendar.tsx',

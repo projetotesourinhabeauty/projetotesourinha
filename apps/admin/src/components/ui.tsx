@@ -4,18 +4,6 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { initials } from '../data/store'
 import logo from '../shared/logo-horizontal.webp'
 
-export function ScissorsMark({ size = 36, color = '#FF6A13' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden>
-      <path d="M39.7 68.3 L32.3 61.7 L85.3 8.3 L86.7 9.7 Z" fill={color} />
-      <path d="M60.3 68.3 L67.7 61.7 L14.7 8.3 L13.3 9.7 Z" fill={color} />
-      <circle cx="30" cy="78" r="12" stroke={color} strokeWidth="7.5" fill="none" />
-      <circle cx="70" cy="78" r="12" stroke={color} strokeWidth="7.5" fill="none" />
-      <circle cx="50" cy="49.3" r="3" fill="#0B0B0C" />
-    </svg>
-  )
-}
-
 export function Brand() {
   return (
     <div className="brand">

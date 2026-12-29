@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 
 import { today, useStore } from '../data/store'
-import { Brand, ScissorsMark } from './ui'
+import logo from '../shared/logo-horizontal.webp'
+import { Brand } from './ui'
 
 export default function Layout() {
   const { db, session, logout, error } = useStore()
@@ -32,10 +33,7 @@ export default function Layout() {
   return (
     <div className="app">
       <div className="mobile-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <ScissorsMark size={26} />
-          <strong>Tesourinha</strong>
-        </div>
+        <img src={logo} alt="Tesourinha Beauty" width={134} height={40} />
         <button className="btn icon dark" onClick={() => setOpen((o) => !o)} aria-label="Menu" aria-expanded={open}>
           <Menu size={18} />
         </button>
