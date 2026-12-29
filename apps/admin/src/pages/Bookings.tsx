@@ -32,7 +32,7 @@ export default function Bookings() {
         pro: db.professionals.find((p) => p.id === b.professionalId),
         svc: db.services.find((s) => s.id === b.serviceId),
       }))
-      .filter((r) => !query || `${r.user?.name} ${r.pro?.name} ${r.svc?.name}`.toLowerCase().includes(query))
+      .filter((r) => !query || `${r.user?.name} ${r.pro?.name} ${r.svc?.name} ${r.b.pets ?? ''} ${r.b.prive ? 'privé' : ''}`.toLowerCase().includes(query))
       .sort((a, b) => {
         const k = `${a.b.date}${a.b.time}`.localeCompare(`${b.b.date}${b.b.time}`)
         return range === 'passados' || range === 'todos' ? -k : k
@@ -97,7 +97,9 @@ export default function Bookings() {
                   </td>
                   <td>
                     {svc?.name}
-                    {b.homeArea && <div className="muted">A domicílio · {b.homeArea}</div>}
+                    {b.prive && <> <Badge tone="orange" plain>Privé</Badge></>}
+                    {b.pets && <div className="muted">{b.pets}</div>}
+                    {b.homeArea && <div className="muted">{b.pickup ? 'Leva e traz' : 'A domicílio'} · {b.homeArea}</div>}
                   </td>
                   <td className="muted">{pro?.name}</td>
                   <td><Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge></td>

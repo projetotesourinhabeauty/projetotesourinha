@@ -4,14 +4,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
 import { MonthCalendar } from '@/components/calendar';
+import { PetPicker, PetTerm } from '@/components/pet-picker';
 import { BottomBar, Screen, ScreenHeader, Sheet } from '@/components/screen';
-import { Avatar, Button, Card, PressableScale, Rating, Text } from '@/components/ui';
+import { Avatar, Badge, Button, Card, PressableScale, Rating, Text } from '@/components/ui';
+import { appConfig } from '@/data/app-config';
 import { getPaymentOptions, payBooking, type PaymentOptions } from '@/data/booking-payment';
-import { findProfessional, findService, services } from '@/data/catalog';
-import { addressLine, durationFor, getHomeQuote, listAddresses, offerText, priceFor, servicePlaces, type Address, type HomeQuote } from '@/data/home-service';
+import { findProfessional, findService, isPet } from '@/data/catalog';
+import { addressLine, bookableServices, durationFor, getHomeQuote, listAddresses, offerText, priceFor, servicePlaces, type Address, type HomeQuote } from '@/data/home-service';
+import { acceptPetTerm, listPets, petQuote, termAccepted, vaccinesOk, type Pet } from '@/data/pets';
+import { loadMyPrive } from '@/data/prive';
 import type { BookingPlace, IconName, PaymentMethod, PaymentPlan } from '@/data/types';
-import { formatDayLong, formatDuration, formatPrice } from '@/lib/format';
-import { overlapsBusy, weekdayOf } from '@/data/mappers';
+import { formatDayLong, formatDuration, formatPrice, toDayKey } from '@/lib/format';
+import { isPriveHour, overlapsBusy, weekdayOf } from '@/data/mappers';
 import { haptic } from '@/lib/haptics';
 import { useApp, type Availability } from '@/store/app-store';
 import { colors, radius, shadow, spacing } from '@/theme';
@@ -25,12 +29,15 @@ function isTaken(proId: string, day: string, time: string) {
 
 export default function Book() {
   // date (YYYY-MM-DD) e time (HH:mm) chegam preenchidos quando o agendamento começa na landing page.
-  const { id, serviceId, reschedule, date, time: timeParam } = useLocalSearchParams<{
-    id: string; serviceId?: string; reschedule?: string; date?: string; time?: string;
+  // prive=1 vem da área Privé: preço e comissão próprios.
+  const { id, serviceId, reschedule, date, time: timeParam, prive: priveParam } = useLocalSearchParams<{
+    id: string; serviceId?: string; reschedule?: string; date?: string; time?: string; prive?: string;
   }>();
   const pro = findProfessional(id);
   const { createBooking, cancelBooking, bookings, getAvailability, refreshBookings, remote } = useApp();
-  const proServices = useMemo(() => services.filter((s) => pro?.serviceIds.includes(s.id) && servicePlaces(pro, s.id).length > 0), [pro]);
+  const old = bookings.find((b) => b.id === reschedule);
+  const prive = priveParam === '1' || !!old?.prive;
+  const proServices = useMemo(() => (pro ? bookableServices(pro, prive) : []), [pro, prive]);
   const [svc, setSvc] = useState(proServices.find((s) => s.id === findService(serviceId)?.id)?.id ?? proServices[0]?.id);
   const validDay = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
   const [day, setDay] = useState<string | null>(validDay);
@@ -45,9 +52,11 @@ export default function Book() {
 
   // Atendimento a domicílio: onde, em qual endereço e quanto custa o deslocamento.
   const places = pro && svc ? servicePlaces(pro, svc) : [];
-  const [wantPlace, setWantPlace] = useState<BookingPlace | null>(bookings.find((b) => b.id === reschedule)?.place ?? null);
+  const [wantPlace, setWantPlace] = useState<BookingPlace | null>(old?.place ?? null);
   const place: BookingPlace = wantPlace && places.includes(wantPlace) ? wantPlace : places[0] ?? 'local';
-  const atHome = place === 'domicilio';
+  // Domicílio e leva e traz usam o endereço do cliente, com o mesmo raio e a mesma taxa.
+  const atHome = place !== 'local';
+  const pickup = place === 'leva_traz';
   const [addresses, setAddresses] = useState<Address[] | null>(null);
   const [addressId, setAddressId] = useState<string | null>(null);
   const [quote, setQuote] = useState<HomeQuote | null>(null);
@@ -82,6 +91,40 @@ export default function Book() {
     return () => { cancelled = true; };
   }, [atHome, proId, addressId]);
 
+  // Pet Show: quem vai ser atendido, vacinas e termo de responsabilidade.
+  const petService = !!svc && proServices.some((s) => s.id === svc && isPet(s));
+  const [pets, setPets] = useState<Pet[] | null>(null);
+  const [petIds, setPetIds] = useState<string[]>(old?.petIds ?? []);
+  const [termOk, setTermOk] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  useFocusEffect(useCallback(() => {
+    if (!petService) return;
+    let cancelled = false;
+    void termAccepted(appConfig.petTermVersion).then((ok) => !cancelled && setTermOk(ok), () => {});
+    listPets()
+      .then((list) => {
+        if (cancelled) return;
+        setPets((before) => {
+          // Pet recém-cadastrado (ou o único) já fica escolhido.
+          const added = before ? list.find((p) => !before.some((o) => o.id === p.id)) : list.length === 1 ? list[0] : undefined;
+          if (added) setPetIds((cur) => (cur.includes(added.id) ? cur : [...cur, added.id]));
+          return list;
+        });
+      })
+      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
+    return () => { cancelled = true; };
+  }, [petService]));
+
+  // Horários reservados do Privé: só membros marcam.
+  const [member, setMember] = useState(false);
+  const hasPriveHours = !!pro?.prive && !!pro.priveHours?.length && appConfig.priveArea === 'ligada';
+  useEffect(() => {
+    if (!hasPriveHours) return;
+    let cancelled = false;
+    void loadMyPrive().then((m) => !cancelled && setMember(m.member), () => {});
+    return () => { cancelled = true; };
+  }, [hasPriveHours]);
+
   // Formas de pagamento deste profissional (pelo app só se ele conectou o Mercado Pago).
   useEffect(() => {
     if (!proId || !remote) return;
@@ -104,10 +147,16 @@ export default function Book() {
   const loadingSlots = remote && !!day && !avail;
   const service = proServices.find((s) => s.id === svc);
   const myTaken = new Set(bookings.filter((b) => b.professionalId === pro.id && b.date === day && b.status === 'confirmado').map((b) => b.time));
-  const duration = service ? durationFor(pro, service) : 0;
-  const travelMin = atHome ? quote?.travelMin ?? 0 : 0;
+  const chosen = petService ? (pets ?? []).filter((p) => petIds.includes(p.id)) : [];
+  const petQuotes = service ? chosen.map((p) => petQuote(pro, service, p)) : [];
+  const petDay = day ?? toDayKey(new Date());
+  const petReady = !petService || (chosen.length > 0 && chosen.length <= 4 && petQuotes.every(Boolean) && (termOk || agreed) && (!pro.petVaccinesRequired || chosen.every((p) => vaccinesOk(p.vaccines, petDay))));
+  const duration = !service ? 0 : petService && chosen.length ? petQuotes.reduce((n, q) => n + (q?.min ?? 0), 0) : durationFor(pro, service);
+  const travelMin = !atHome ? 0 : pickup ? Math.min(180, (quote?.travelMin ?? 0) * 2) : quote?.travelMin ?? 0;
   const homeReady = !atHome || !!quote?.available;
-  const total = service ? priceFor(pro, service) + (atHome ? quote?.fee ?? 0 : 0) : 0;
+  const base = !service ? 0 : petService ? petQuotes.reduce((n, q) => n + (q?.price ?? 0), 0) : priceFor(pro, service, prive);
+  const total = base + (atHome ? quote?.fee ?? 0 : 0);
+  const reserved = (t: string) => hasPriveHours && !member && !!day && isPriveHour(pro.priveHours, day, t);
   const slotTaken = (t: string) => (remote ? !!avail && overlapsBusy(t, duration, avail.busy, travelMin) : isTaken(pro.id, day!, t));
   const now = new Date();
   const isPast = (t: string) => {
@@ -136,10 +185,20 @@ export default function Book() {
   const hours = payOpts?.freeCancelHours ?? 24;
 
   const confirmBooking = async () => {
-    if (!service || !day || !time || saving || !homeReady) return;
+    if (!service || !day || !time || saving || !homeReady || !petReady) return;
     setSaving(true);
     setError('');
-    const res = await createBooking({ professionalId: pro.id, serviceId: service.id, date: day, time, paymentMethod: method, paymentPlan: plan, place, addressId: atHome ? addressId ?? undefined : undefined });
+    if (petService && !termOk) {
+      try {
+        await acceptPetTerm(appConfig.petTermVersion);
+        setTermOk(true);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        setSaving(false);
+        return;
+      }
+    }
+    const res = await createBooking({ petIds: petService ? chosen.map((p) => p.id) : undefined, prive: prive || undefined, professionalId: pro.id, serviceId: service.id, date: day, time, paymentMethod: method, paymentPlan: plan, place, addressId: atHome ? addressId ?? undefined : undefined });
     if (!res.ok) {
       haptic.warning();
       setError(res.error);
@@ -166,7 +225,7 @@ export default function Book() {
 
   return (
     <Screen>
-      <ScreenHeader title={reschedule ? 'Remarcar horário' : 'Agendar horário'} />
+      <ScreenHeader title={reschedule ? 'Remarcar horário' : prive ? 'Reserva Privé' : 'Agendar horário'} />
       <Sheet contentStyle={{ gap: spacing.xxl, paddingBottom: 200 }}>
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
           <Avatar name={pro.name} color={pro.avatarColor} uri={pro.imageUrl} size={60} />
@@ -175,6 +234,7 @@ export default function Book() {
             <Text variant="footnote" color={colors.textSecondary}>{pro.role}</Text>
             <Rating value={pro.rating} count={pro.reviewsCount} />
           </View>
+          {prive && <Badge label="PRIVÉ" tone="gold" icon="diamond-outline" />}
         </Card>
 
         <View>
@@ -190,20 +250,32 @@ export default function Book() {
                   style={{ width: 150, padding: spacing.md, borderRadius: radius.lg, backgroundColor: active ? colors.black : colors.surface, borderWidth: 1, borderColor: active ? colors.black : colors.border, gap: 4 }}>
                   <Icon name={s.icon} size={20} color={colors.brand} />
                   <Text variant="subhead" weight="600" color={active ? colors.white : colors.text} numberOfLines={1}>{s.name}</Text>
-                  <Text variant="caption" color={active ? colors.textOnDarkSecondary : colors.textSecondary}>{offerText(pro, s)}</Text>
+                  <Text variant="caption" color={active ? colors.textOnDarkSecondary : colors.textSecondary}>{offerText(pro, s, prive)}</Text>
                 </PressableScale>
               );
             })}
           </ScrollView>
         </View>
 
-        {places.includes('domicilio') && (
+        {petService && service && (
+          <View>
+            <Text variant="headline" style={{ marginBottom: spacing.md }}>Quem vai ser atendido?</Text>
+            <PetPicker pro={pro} service={service} pets={pets} selected={petIds} day={petDay} onToggle={(pid) => { setPetIds((cur) => (cur.includes(pid) ? cur.filter((x) => x !== pid) : [...cur, pid])); setTime(null); }} />
+          </View>
+        )}
+
+        {(places.length > 1 || atHome) && (
           <View style={{ gap: spacing.sm }}>
             <Text variant="headline" style={{ marginBottom: spacing.xs }}>Onde</Text>
             {places.includes('local') && (
               <PayOption icon="location-outline" title="No local do profissional" text={pro.neighborhood} active={!atHome} onPress={() => { setWantPlace('local'); setTime(null); }} />
             )}
-            <PayOption icon="home-outline" title="No meu endereço" text={places.includes('local') ? 'O profissional vai até você.' : 'Este serviço é feito só a domicílio.'} active={atHome} onPress={() => { setWantPlace('domicilio'); setTime(null); }} />
+            {places.includes('domicilio') && (
+              <PayOption icon="home-outline" title="No meu endereço" text={places.includes('local') ? 'O profissional vai até você.' : 'Este serviço é feito só a domicílio.'} active={place === 'domicilio'} onPress={() => { setWantPlace('domicilio'); setTime(null); }} />
+            )}
+            {places.includes('leva_traz') && (
+              <PayOption icon="car-outline" title="Leva e traz" text="O profissional busca seu pet e devolve em casa." active={pickup} onPress={() => { setWantPlace('leva_traz'); setTime(null); }} />
+            )}
             {atHome && (
               <Card style={{ gap: spacing.md }}>
                 {addresses === null && !homeError ? (
@@ -223,7 +295,7 @@ export default function Book() {
                 {quote && (
                   <Text variant="footnote" color={quote.available ? colors.textSecondary : colors.danger}>
                     {quote.available
-                      ? `Deslocamento: ${quote.fee > 0 ? formatPrice(quote.fee) : 'grátis'} · cerca de ${quote.distanceKm} km`
+                      ? `${pickup ? 'Leva e traz' : 'Deslocamento'}: ${quote.fee > 0 ? formatPrice(quote.fee) : 'grátis'} · cerca de ${quote.distanceKm} km`
                       : 'Este endereço fica fora da área atendida por este profissional.'}
                   </Text>
                 )}
@@ -291,7 +363,8 @@ export default function Book() {
           ) : (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
               {dayHours.map((t) => {
-                const disabled = slotTaken(t) || myTaken.has(t) || isPast(t);
+                const priveOnly = reserved(t);
+                const disabled = priveOnly || slotTaken(t) || myTaken.has(t) || isPast(t);
                 const active = time === t;
                 return (
                   <Pressable
@@ -302,15 +375,18 @@ export default function Book() {
                       { width: '31.5%', height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
                       active ? { backgroundColor: colors.brand, borderColor: colors.brand, ...shadow.brand } : disabled ? { backgroundColor: colors.surfaceMuted, borderColor: colors.surfaceMuted } : { backgroundColor: colors.surface, borderColor: colors.border },
                     ]}>
-                    <Text variant="callout" weight="600" color={active ? colors.white : disabled ? colors.textTertiary : colors.text} style={disabled ? { textDecorationLine: 'line-through' } : null}>
+                    <Text variant="callout" weight="600" color={active ? colors.white : disabled ? colors.textTertiary : colors.text} style={disabled && !priveOnly ? { textDecorationLine: 'line-through' } : null}>
                       {t}
                     </Text>
+                    {priveOnly && <Text variant="caption2" color={colors.textSecondary}>Privé</Text>}
                   </Pressable>
                 );
               })}
             </View>
           )}
         </View>
+
+        {petService && !termOk && <PetTerm agreed={agreed} onChange={setAgreed} />}
       </Sheet>
 
       <BottomBar>
@@ -319,15 +395,16 @@ export default function Book() {
             <View style={{ flex: 1 }}>
               <Text variant="footnote" color={colors.textSecondary}>{formatDayLong(day)} · {time}</Text>
               <Text variant="headline">{service.name}</Text>
+              {chosen.length > 0 && <Text variant="footnote" color={colors.textSecondary}>{chosen.map((p) => p.name).join(', ')} · {formatDuration(duration)}</Text>}
             </View>
             <View style={{ alignItems: 'flex-end' }}>
-              <Text variant="caption" color={colors.textSecondary}>{atHome && quote?.fee ? 'com deslocamento' : pro.offers ? 'total' : 'a partir de'}</Text>
+              <Text variant="caption" color={colors.textSecondary}>{atHome && quote?.fee ? (pickup ? 'com leva e traz' : 'com deslocamento') : pro.offers ? 'total' : 'a partir de'}</Text>
               <Text variant="headline" color={colors.brand}>{formatPrice(total)}</Text>
             </View>
           </View>
         ) : null}
         {!!error && <Text variant="footnote" color={colors.danger} style={{ marginBottom: spacing.sm }}>{error}</Text>}
-        <Button title={method === 'mercadopago' ? 'Confirmar e pagar' : 'Confirmar agendamento'} disabled={!day || !time || !service || !homeReady} loading={saving} onPress={confirmBooking} />
+        <Button title={method === 'mercadopago' ? 'Confirmar e pagar' : 'Confirmar agendamento'} disabled={!day || !time || !service || !homeReady || !petReady} loading={saving} onPress={confirmBooking} />
       </BottomBar>
     </Screen>
   );

@@ -39,7 +39,7 @@ export function ScreenHeader({
               {title}
             </Text>
           </View>
-          {right}
+          {!!right && <View>{right}</View>}
         </View>
         {subtitle && (
           <Text variant="subhead" color={colors.textOnDarkSecondary} style={{ marginTop: 2, marginLeft: back ? 48 : 0 }}>

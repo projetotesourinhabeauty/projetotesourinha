@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { WideLogo } from '@/components/emblem';
 import { Avatar, ListGroup, ListRow, PressableScale, Text } from '@/components/ui';
+import { appConfig } from '@/data/app-config';
 import { association } from '@/data/catalog';
 import { confirm } from '@/lib/confirm';
 import { useApp } from '@/store/app-store';
@@ -60,6 +61,13 @@ export default function Profile() {
             <ListRow icon="person-outline" title="Meus dados" onPress={() => router.push('/account')} />
             {remote && <ListRow icon="location-outline" title="Meus endereços" subtitle="Para atendimento a domicílio" onPress={() => router.push('/addresses')} />}
           </ListGroup>
+
+          {(appConfig.petArea === 'ligada' || appConfig.priveArea !== 'desligada') && (
+            <ListGroup>
+              {appConfig.petArea === 'ligada' && <ListRow icon="paw" title="Meus pets" subtitle="Fichas, vacinas e boletins" onPress={() => router.push('/pets')} />}
+              {appConfig.priveArea !== 'desligada' && <ListRow icon="diamond-outline" title="Tesourinha Privé" subtitle="Benefícios, convites e concierge" onPress={() => router.push('/prive')} />}
+            </ListGroup>
+          )}
 
           <ListGroup title="Carreira">
             <ListRow icon="school-outline" title="Meus cursos" value={enrollments.length ? String(enrollments.length) : undefined} onPress={() => router.push({ pathname: '/my/[kind]', params: { kind: 'courses' } })} />

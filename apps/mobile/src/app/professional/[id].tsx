@@ -8,9 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton, BottomBar } from '@/components/screen';
 import { Avatar, Badge, Button, Card, IconTile, ListGroup, ListRow, PressableScale, Rating, SectionHeader, Text } from '@/components/ui';
-import { findProfessional, services } from '@/data/catalog';
+import { appConfig } from '@/data/app-config';
+import { findProfessional } from '@/data/catalog';
 import { professionalCover, servicePhoto } from '@/data/imagery';
-import { offerText, servicePlaces } from '@/data/home-service';
+import { bookableServices, offerText, servicePlaces } from '@/data/home-service';
 import { formatDayShort } from '@/lib/format';
 import { useApp } from '@/store/app-store';
 import { colors, radius, spacing } from '@/theme';
@@ -23,7 +24,8 @@ export default function ProfessionalDetail() {
   const { isFavorite, toggleFavorite } = useApp();
   if (!pro) return null;
   const fav = isFavorite(pro.id);
-  const proServices = services.filter((s) => pro.serviceIds.includes(s.id) && servicePlaces(pro, s.id).length > 0);
+  const proServices = bookableServices(pro);
+  const prive = !!pro.prive && appConfig.priveArea === 'ligada';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -54,6 +56,16 @@ export default function ProfessionalDetail() {
             {pro.tesourinhaAlumni && (
               <View style={{ marginTop: spacing.sm }}>
                 <Badge label="FORMADO(A) PELA TESOURINHA" icon="school" />
+              </View>
+            )}
+            {prive && (
+              <View style={{ marginTop: spacing.sm }}>
+                <Badge label="TESOURINHA PRIVÉ" tone="gold" icon="diamond-outline" />
+              </View>
+            )}
+            {proServices.some((s) => servicePlaces(pro, s.id).includes('leva_traz')) && (
+              <View style={{ marginTop: spacing.sm }}>
+                <Badge label="LEVA E TRAZ PARA PETS" tone="dark" icon="car-outline" />
               </View>
             )}
             {proServices.some((s) => servicePlaces(pro, s.id).includes('domicilio')) && (

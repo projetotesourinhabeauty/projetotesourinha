@@ -11,7 +11,6 @@ import {
   changeLabel,
   deleteRule,
   fromLocalInput,
-  getCommissionOnTravel,
   getNoticeDays,
   impactOf,
   impactSummary,
@@ -20,7 +19,6 @@ import {
   listRules,
   pct,
   preview,
-  saveCommissionOnTravel,
   saveNoticeDays,
   saveRule,
   statusOf,
@@ -38,6 +36,7 @@ import {
   type Status,
 } from '../data/commission'
 import { useStore, type AdminProfessional } from '../data/store'
+import TravelCommission from '../components/TravelCommission'
 
 const STATUS: Record<Status, { label: string; tone: Tone }> = {
   'em vigor': { label: 'Em vigor', tone: 'green' },
@@ -125,19 +124,17 @@ export default function Commission() {
   const [audit, setAudit] = useState<AuditEntry[]>([])
   const [notices, setNotices] = useState<Notice[]>([])
   const [noticeDays, setNoticeDays] = useState(30)
-  const [onTravel, setOnTravel] = useState(false)
   const [error, setError] = useState('')
   const [edit, setEdit] = useState<RuleInput | null>(null)
 
   const load = useCallback(async () => {
     try {
       setError('')
-      const [r, a, n, d, t] = await Promise.all([listRules(), listAudit(), listNotices(), getNoticeDays(), getCommissionOnTravel()])
+      const [r, a, n, d] = await Promise.all([listRules(), listAudit(), listNotices(), getNoticeDays()])
       setRules(r)
       setAudit(a)
       setNotices(n)
       setNoticeDays(d)
-      setOnTravel(t)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -166,20 +163,6 @@ export default function Commission() {
           : ORDER[a.scope] - ORDER[b.scope] || a.name.localeCompare(b.name, 'pt-BR'),
       )
   }, [all, tab])
-
-  const toggleTravel = async (on: boolean) => {
-    const question = on
-      ? `Cobrar comissão também sobre a taxa de deslocamento?\n\nVale já nas próximas reservas a domicílio, sem o prazo de aviso de ${noticeDays} dias. Quem atende a domicílio recebe um aviso agora.`
-      : 'Deixar de cobrar comissão sobre a taxa de deslocamento?\n\nVale já nas próximas reservas a domicílio. Quem atende a domicílio recebe um aviso agora.'
-    if (!window.confirm(question)) return
-    try {
-      await saveCommissionOnTravel(on)
-      setOnTravel(on)
-      toast(on ? 'Comissão sobre o deslocamento ligada' : 'Comissão sobre o deslocamento desligada')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
 
   const toggle = async (r: CommissionRule, active: boolean) => {
     try {
@@ -295,19 +278,7 @@ export default function Commission() {
             </div>
           </div>
 
-          {tab === 'regras' && (
-            <div className="card card-pad" style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div style={{ flex: 1 }}>
-                <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Comissão sobre a taxa de deslocamento</h3>
-                <p className="muted" style={{ fontSize: 13.5, margin: 0, lineHeight: 1.5 }}>
-                  {onTravel
-                    ? 'Ligada: no atendimento a domicílio, a comissão vale sobre o serviço e o deslocamento.'
-                    : 'Desligada: no atendimento a domicílio, a comissão vale só sobre o serviço, e o deslocamento fica com o profissional.'}
-                </p>
-              </div>
-              <Switch on={onTravel} label="Comissão sobre a taxa de deslocamento" onChange={(v) => void toggleTravel(v)} />
-            </div>
-          )}
+          {tab === 'regras' && <TravelCommission onError={setError} />}
 
           <div className="grid two" style={{ marginTop: 18 }}>
             <Simulator />
@@ -498,6 +469,11 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
             </select>
           </Field>
         )}
+        {f.scope === 'vertical' && f.vertical === 'prive' && (
+          <p className="muted" style={{ fontSize: 12.5, margin: '-6px 0 0', lineHeight: 1.5 }}>
+            Vale só para reservas feitas pela área Privé. As outras reservas do mesmo profissional seguem a taxa normal, e um acordo com o profissional continua valendo mais que esta regra.
+          </p>
+        )}
         {f.scope === 'categoria' && (
           <Field label="Categoria">
             <select value={f.categoryId ?? ''} onChange={(e) => set({ categoryId: e.target.value || null })}>
@@ -576,7 +552,7 @@ function Simulator() {
     if (!pro || !service) return setErr('Escolha o profissional e o serviço.')
     try {
       setResult(await preview(pro.id, service.id, at ? new Date(at) : new Date(), {
-        categoryId: service.categoryId, vertical: 'beleza', price: service.priceFrom, city: pro.city, state: pro.state, alumni: pro.tesourinhaAlumni, approvedAt: pro.approvedAt,
+        categoryId: service.categoryId, vertical: service.categoryId === 'pet' ? 'pet' : 'beleza', price: service.priceFrom, city: pro.city, state: pro.state, alumni: pro.tesourinhaAlumni, approvedAt: pro.approvedAt,
       }))
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))

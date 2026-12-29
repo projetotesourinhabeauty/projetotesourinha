@@ -6,7 +6,7 @@ import { View } from 'react-native';
 
 import { Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { EmptyState, ListGroup, ListRow, SearchBar, Text } from '@/components/ui';
-import { categories, services } from '@/data/catalog';
+import { beautyCategories, services } from '@/data/catalog';
 import { servicePhoto } from '@/data/imagery';
 import { formatDuration, formatPrice } from '@/lib/format';
 import { colors, spacing } from '@/theme';
@@ -15,7 +15,7 @@ export default function Services() {
   const [query, setQuery] = useState('');
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return categories
+    return beautyCategories()
       .map((c) => ({ cat: c, items: services.filter((s) => s.categoryId === c.id && (!q || `${s.name} ${s.description}`.toLowerCase().includes(q))) }))
       .filter((g) => g.items.length);
   }, [query]);

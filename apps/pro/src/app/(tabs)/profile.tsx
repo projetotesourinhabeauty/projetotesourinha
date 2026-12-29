@@ -3,11 +3,12 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { WideLogo } from '@/components/emblem';
 import { Avatar, Badge, ListGroup, ListRow, PressableScale, Text } from '@/components/ui';
+import { appConfig, whatsappUrl } from '@/data/app-config';
 import { association } from '@/data/catalog';
 import { deleteMyAccount, openPrivacy, openTerms } from '@/lib/account';
 import { confirm, notify } from '@/lib/confirm';
@@ -44,6 +45,7 @@ export default function Profile() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text variant="title3" weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{profile.name}</Text>
                 {profile.tesourinhaAlumni && <Icon name="ribbon" size={16} color={colors.brand} />}
+                {profile.prive && <Icon name="diamond-outline" size={16} color={colors.gold} />}
               </View>
               <Text variant="footnote" color={colors.textSecondary}>{profile.role} · {profile.neighborhood}</Text>
             </View>
@@ -76,6 +78,9 @@ export default function Profile() {
             <ListRow icon="time-outline" title="Horários e folgas" subtitle={days || 'Nenhum dia de atendimento'} value={timeOff.length ? `${timeOff.length} bloqueio${timeOff.length > 1 ? 's' : ''}` : undefined} onPress={() => router.push('/hours')} />
             <ListRow icon="cut-outline" title="Serviços e preços" value={String(services.length)} onPress={() => router.push('/(tabs)/services')} />
             <ListRow icon="home-outline" title="Atendimento a domicílio" subtitle="Raio, taxa de deslocamento e trajeto" onPress={() => router.push('/home-service')} />
+            {(profile.prive || appConfig.priveArea !== 'desligada') && (
+              <ListRow icon="diamond-outline" title="Tesourinha Privé" subtitle={profile.prive ? 'Preços, horários reservados e seu selo' : 'Meu caminho para o Privé'} onPress={() => router.push('/prive')} />
+            )}
             <ListRow icon="star-outline" title="Avaliações" value={String(reviews.length)} onPress={() => router.push('/reviews')} />
             <ListRow
               icon="wallet-outline"
@@ -94,7 +99,11 @@ export default function Profile() {
             <ListRow icon="notifications-outline" title="Notificações" subtitle="Novo agendamento, cancelamento e lembretes" onPress={() => router.push('/notifications')} />
             <ListRow icon="shield-checkmark-outline" title="Política de privacidade" onPress={openPrivacy} />
             <ListRow icon="document-text-outline" title="Termos de uso" onPress={openTerms} />
-            <ListRow icon="help-circle-outline" title="Ajuda" onPress={() => notify('Ajuda', `Fale com a ${association.name} pelo WhatsApp ou e-mail informados no app do cliente.`)} />
+            <ListRow icon="help-circle-outline" title="Ajuda" subtitle={appConfig.supportWhatsapp ? 'Falar com a equipe no WhatsApp' : appConfig.supportEmail} onPress={() => {
+              if (appConfig.supportWhatsapp) void Linking.openURL(whatsappUrl(appConfig.supportWhatsapp));
+              else if (appConfig.supportEmail) void Linking.openURL(`mailto:${appConfig.supportEmail}`);
+              else notify('Ajuda', `Os contatos da ${association.name} aparecem aqui em breve.`);
+            }} />
           </ListGroup>
 
           <PressableScale scaleTo={0.98} style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center', padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: colors.brandSoftBorder }}>

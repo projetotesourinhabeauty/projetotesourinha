@@ -15,7 +15,9 @@ import Payments from './pages/Payments'
 import Statements from './pages/Statements'
 import Points from './pages/Points'
 import Professionals from './pages/Professionals'
+import Prive from './pages/Prive'
 import Services from './pages/Services'
+import Settings from './pages/Settings'
 import StorePage from './pages/Store'
 import UsersPage from './pages/Users'
 
@@ -73,6 +75,8 @@ function Screens({ onEntering }: { onEntering: (on: boolean) => void }) {
         <Route path="vagas" element={<Jobs />} />
         <Route path="usuarios" element={<UsersPage />} />
         <Route path="pontos" element={<Points />} />
+        <Route path="prive" element={<Prive />} />
+        <Route path="ajustes" element={<Settings />} />
         <Route path="loja" element={<StorePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

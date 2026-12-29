@@ -137,8 +137,8 @@ Se o dono do projeto quiser uma ficha própria "Tesourinha Salões" nas lojas, o
 
 | Superfície | Quem usa | O que tem | Situação hoje |
 | --- | --- | --- | --- |
-| App Tesourinha | Cliente, aluno, tutor de pet, cliente Privé | Busca, agendamento, Pet Show, Privé, Academia, loja, pontos | Existe; faltam pagamento de serviço, Pet Show e Privé |
-| App Tesourinha Pro | Autônomos, estabelecimentos, equipe, recepção | Agenda, serviços, horários, ganhos, domicílio, equipe | Existe só o modo Autônomo, sem domicílio |
+| App Tesourinha | Cliente, aluno, tutor de pet, cliente Privé | Busca, agendamento, Pet Show, Privé, Academia, loja, pontos | Existe, com Pet Show e Privé; falta testar o pagamento de serviço |
+| App Tesourinha Pro | Autônomos, estabelecimentos, equipe, recepção | Agenda, serviços, horários, ganhos, domicílio, equipe | Existe o modo Autônomo, com domicílio, pets e Privé; falta o modo Estabelecimento |
 | Painel web | Equipe Tesourinha, professores | Comissões, aprovações, curadoria Privé, repasses, cursos | Existe; regras de comissão, histórico e repasses prontos; falta auditoria das demais ações |
 | Site e PWA | Todos | Landing, versão web dos apps, venda de cursos online, verificação de certificado | Existe; falta venda de cursos |
 
@@ -195,6 +195,8 @@ Pet Show usa o mesmo motor de agendamento, com o pet no lugar da pessoa. O tutor
 
 **Oferta de profissionais.** Os formados no curso de banho e tosa da Academia, já anunciado na landing, entram direto como groomers com selo "Formada Tesourinha".
 
+**Construído** (migração 0027): ficha do pet, vacinas com lembrete, termo, preço por porte e pelagem, vários pets na mesma visita, leva e traz com aviso por etapas, correção de porte aprovada pelo tutor e boletim com fotos. Falta: pet shop com equipe (depende do modo Estabelecimento), rastreamento no mapa e câmera ao vivo.
+
 ## Tesourinha Privé
 
 Tesourinha Privé é a área premium: profissionais escolhidos por curadoria, horários reservados e concierge, sem mensalidade. A receita vem de uma comissão própria, definida pelo admin, sobre preços mais altos. A vitrine Privé fica visível para todos (desperta desejo), mas os benefícios de membro são restritos.
@@ -224,6 +226,8 @@ Tesourinha Privé é a área premium: profissionais escolhidos por curadoria, ho
 - Reavaliação periódica: quem cai abaixo dos critérios perde o selo.
 
 **Visual.** Variante escura da marca, com vitrine separada da busca comum e selo Privé no perfil do profissional.
+
+**Construído** (migração 0028): área Privé, membros por convite, pontos ou gasto, preço e comissão próprios (só nas reservas feitas pela área Privé), horários reservados, concierge no app e por WhatsApp, Garantia Privé, candidatura do profissional com termo de sigilo e reavaliação semanal. Critérios iniciais, todos editáveis em Ajustes: nota 4,8, 30 atendimentos e até 5% de cancelamentos para o profissional; convite, nível Ouro ou R$ 3.000 em 12 meses para o cliente. Falta: crédito por atraso e conferência de documentos no app.
 
 ## Academia e experiência do aluno
 
@@ -348,6 +352,8 @@ Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas c
 | Bloqueio de senha vazada desligado; admin sem MFA | Conta de admin exposta a senha fraca | Plano Pro e MFA obrigatório no painel | Média | Em correção |
 | 25 políticas lentas, 160 sobrepostas e 17 chaves sem índice | Lentidão com volume | Reescrever políticas e criar índices | Baixa | Aberto |
 
+**Fase 2 e Fase 4.** O atendimento a domicílio está no ar desde 29/12/2026 (migração 0026). Pet Show, Tesourinha Privé e a tela Ajustes do painel foram construídos antes da publicação nas lojas, por decisão de 29/12/2026 (migrações 0027 e 0028).
+
 ## Roadmap até produção
 
 O lançamento público acontece ao fim da Fase 1, quando a comissão já é cobrada pelo app. Estabelecimentos, Academia paga, Pet Show e Privé entram depois, sobre uma base de clientes já ativa. A duração de cada fase será estimada ao fim da Fase 0, com a base de código unificada.
@@ -424,7 +430,9 @@ O maior risco do modelo é o profissional combinar o pagamento por fora; o maior
 - [ ] Prazo de boas-vindas sem comissão
 - [ ] Uma ficha "Tesourinha Pro" nas lojas ou duas (Profissionais e Salões)
 - [ ] Cidade e bairro do piloto
-- [ ] Nome da área VIP (Tesourinha Privé é sugestão) e critérios iniciais de curadoria
+- [x] Nome da área VIP (Tesourinha Privé) e critérios iniciais de curadoria
+- [ ] Revisão jurídica do termo do pet e do termo de sigilo do Privé
+- [ ] Número de WhatsApp do concierge (tela Ajustes)
 - [ ] Preço da assinatura da Academia e quais cursos continuam gratuitos
 - [ ] Seguro para atendimento a domicílio e Pet Show
 - [ ] Se procedimentos estéticos invasivos entram na plataforma

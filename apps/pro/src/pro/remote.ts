@@ -1,5 +1,5 @@
 import { findService } from '@/data/catalog';
-import { fromStartsAt, toReview, toStartsAt } from '@/data/mappers';
+import { fromStartsAt, toBookingPet, toReview, toStartsAt } from '@/data/mappers';
 import { supabase } from '@/lib/supabase';
 
 import { DEFAULT_WEEK } from './demo';
@@ -51,9 +51,11 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
   const person = new Map(people.map((p: Row) => [p.id, p]));
 
   // Endereços dos atendimentos a domicílio: o banco só entrega os de reservas garantidas.
-  const homeIds = bookings.filter((b) => b.place === 'domicilio' && (b.status === 'confirmado' || b.status === 'concluido')).map((b) => b.id);
+  const homeIds = bookings.filter((b) => (b.place === 'domicilio' || b.place === 'leva_traz') && (b.status === 'confirmado' || b.status === 'concluido')).map((b) => b.id);
   const places = homeIds.length ? ((await sb().from('booking_addresses').select('*').in('booking_id', homeIds)).data ?? []) : [];
   const address = new Map(places.map((a: Row) => [a.booking_id, a]));
+  const petIds = bookings.filter((b) => b.pet_ids?.length).map((b) => b.id);
+  const pets = petIds.length ? ((await sb().from('booking_pets').select('*, pet_reports(pet_id)').in('booking_id', petIds)).data ?? []) as Row[] : [];
 
   const seen = new Set<string>();
   const appointments: Appointment[] = bookings.map((b) => {
@@ -89,7 +91,11 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
       retainedAmount: b.retained_amount == null ? undefined : Number(b.retained_amount),
       refundAmount: b.refund_amount == null ? undefined : Number(b.refund_amount),
       refundStatus: b.refund_status ?? undefined,
-      atHome: b.place === 'domicilio',
+      atHome: b.place === 'domicilio' || b.place === 'leva_traz',
+      pickup: b.place === 'leva_traz',
+      prive: !!b.prive,
+      petStage: b.pet_stage ?? undefined,
+      pets: b.pet_ids?.length ? pets.filter((p) => p.booking_id === b.id).map(toBookingPet) : undefined,
       travelFee: b.travel_fee == null ? undefined : Number(b.travel_fee),
       commissionOnTravel: !!b.commission_on_travel,
       travelMin: b.travel_min ?? 0,
@@ -104,7 +110,7 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
 
   const services: OfferedService[] = (ps.data ?? []).map((o: Row) => {
     const svc = findService(o.service_id);
-    return { serviceId: o.service_id, price: Number(o.price ?? svc?.priceFrom ?? 0), durationMin: o.duration_min ?? svc?.durationMin ?? 60, place: o.place ?? 'local' };
+    return { serviceId: o.service_id, price: Number(o.price ?? svc?.priceFrom ?? 0), durationMin: o.duration_min ?? svc?.durationMin ?? 60, place: o.place ?? 'local', petTable: o.pet_table ?? undefined, pickup: !!o.pickup, privePrice: o.prive_price == null ? null : Number(o.prive_price) };
   });
 
   const profile: ProProfile = {
@@ -121,6 +127,8 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
     categoryIds: pro.category_ids ?? [],
     avatarColor: '#FF8A3D',
     avatarUrl: pro.avatar_url ?? undefined,
+    prive: !!pro.prive,
+    petVaccinesRequired: !!pro.pet_vaccines_required,
   };
 
   return {
@@ -176,6 +184,7 @@ export async function updateProfile(id: string, p: Partial<ProProfile>) {
   if (p.yearsExperience !== undefined) row.years_experience = p.yearsExperience;
   if (p.categoryIds !== undefined) row.category_ids = p.categoryIds;
   if (p.avatarUrl !== undefined) row.avatar_url = p.avatarUrl;
+  if (p.petVaccinesRequired !== undefined) row.pet_vaccines_required = p.petVaccinesRequired;
   // "Formado pela Tesourinha" só o admin altera (selo verificado).
   if (!Object.keys(row).length) return;
   const { error } = await sb().from('professionals').update(row).eq('id', id);
@@ -222,6 +231,9 @@ export async function patchService(professionalId: string, serviceId: string, p:
   if (p.price !== undefined) row.price = p.price;
   if (p.durationMin !== undefined) row.duration_min = p.durationMin;
   if (p.place !== undefined) row.place = p.place;
+  if (p.petTable !== undefined) row.pet_table = p.petTable;
+  if (p.pickup !== undefined) row.pickup = p.pickup;
+  if (p.privePrice !== undefined) row.prive_price = p.privePrice;
   const { error } = await sb().from('professional_services').update(row).eq('professional_id', professionalId).eq('service_id', serviceId);
   if (error) throw new Error(error.message);
 }

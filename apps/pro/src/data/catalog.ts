@@ -13,6 +13,7 @@ export const categories: Category[] = [
   { id: 'depilacao', name: 'Depilação', icon: 'leaf-outline' },
   { id: 'spa', name: 'Spa', icon: 'water-outline' },
   { id: 'maquiagem', name: 'Maquiagem', icon: 'color-palette-outline' },
+  { id: 'pet', name: 'Pet Show', icon: 'paw-outline', vertical: 'pet' },
 ];
 
 export const services: Service[] = [
@@ -28,6 +29,10 @@ export const services: Service[] = [
   { id: 's-depilacao', categoryId: 'depilacao', name: 'Depilação', description: 'Depilação com cera quente, fria ou linha.', durationMin: 45, priceFrom: 45, icon: 'leaf-outline' },
   { id: 's-spa', categoryId: 'spa', name: 'Spa e Bem-estar', description: 'Massagem relaxante, pedras quentes e aromaterapia.', durationMin: 60, priceFrom: 140, icon: 'water-outline' },
   { id: 's-make', categoryId: 'maquiagem', name: 'Maquiagem Social', description: 'Make para eventos, festas e ensaios.', durationMin: 60, priceFrom: 150, icon: 'color-palette-outline' },
+  // Pet Show: no banco, estes serviços e o profissional de exemplo não vêm deste arquivo (ver migração 0027).
+  { id: 's-pet-banho', categoryId: 'pet', name: 'Banho', description: 'Banho com produtos próprios para pets, secagem e perfume.', durationMin: 60, priceFrom: 60, icon: 'water-outline' },
+  { id: 's-pet-higienica', categoryId: 'pet', name: 'Banho e tosa higiênica', description: 'Banho completo e tosa das patas, barriga e partes íntimas.', durationMin: 90, priceFrom: 85, icon: 'cut-outline' },
+  { id: 's-pet-tesoura', categoryId: 'pet', name: 'Tosa na tesoura', description: 'Acabamento todo na tesoura, com banho incluído.', durationMin: 150, priceFrom: 140, icon: 'cut-outline' },
 ];
 
 const hours = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'];
@@ -103,6 +108,16 @@ export const professionals: Professional[] = [
     yearsExperience: 10, tesourinhaAlumni: false, avatarColor: '#2C2C2E', workingHours: hours,
     reviews: [
       { id: 'r9', author: 'Bianca O.', rating: 5, comment: 'Make perfeita para meu casamento, durou a noite toda!', date: '2026-09-21' },
+    ],
+  },
+  {
+    id: 'p-bia', name: 'Bia Ramos', role: 'Groomer', categoryIds: ['pet'],
+    serviceIds: ['s-pet-banho', 's-pet-higienica', 's-pet-tesoura'],
+    rating: 4.9, reviewsCount: 41, distanceKm: 1.9, neighborhood: 'Santo Amaro, SP',
+    bio: 'Banho e tosa com calma, um pet por vez. Experiência com cães ansiosos.',
+    yearsExperience: 6, tesourinhaAlumni: true, avatarColor: '#C2410C', workingHours: hours,
+    reviews: [
+      { id: 'r10', author: 'Marina D.', rating: 5, comment: 'O Thor voltou lindo e tranquilo.', date: '2026-11-04' },
     ],
   },
 ];
@@ -223,3 +238,8 @@ export const findProfessional = (id?: string) => byIdOrSlug(professionals, id);
 export const findService = (id?: string) => byIdOrSlug(services, id);
 export const findCourse = (id?: string) => byIdOrSlug(courses, id);
 export const findJob = (id?: string) => byIdOrSlug(jobs, id);
+
+/** O Pet Show tem área própria: fica fora das listas de beleza. */
+export const isPet = (s: { categoryId: string }) => s.categoryId === 'pet';
+export const beautyCategories = () => categories.filter((c) => (c.vertical ?? 'beleza') === 'beleza');
+export const beautyProfessionals = () => professionals.filter((p) => !p.categoryIds.length || p.categoryIds.some((c) => c !== 'pet'));

@@ -8,6 +8,15 @@ import { friendlyError, supabase } from '@/lib/supabase';
  */
 export async function deleteMyAccount(): Promise<string | null> {
   if (!supabase) return null;
+  // Os arquivos do Storage não somem com a conta: apagamos antes, enquanto ainda há login.
+  const { data } = await supabase.auth.getSession();
+  const uid = data.session?.user.id;
+  for (const bucket of uid ? ['pets', 'fotos'] : []) {
+    const files = await supabase.storage.from(bucket).list(uid!, { limit: 1000 });
+    // Em "fotos", só as de perfil e de pet: o admin também guarda ali capas de cursos e produtos.
+    const mine = (files.data ?? []).filter((f) => bucket === 'pets' || /^(perfil|pet)-/.test(f.name));
+    if (mine.length) await supabase.storage.from(bucket).remove(mine.map((f) => `${uid}/${f.name}`));
+  }
   const { error } = await supabase.rpc('delete_my_account');
   if (error) return friendlyError(error);
   await supabase.auth.signOut().catch(() => {});

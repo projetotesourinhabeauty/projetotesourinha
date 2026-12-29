@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { loadRemoteCatalog } from '@/data/remote-catalog';
-import { fromResume, toBooking, toBusyRange, toProfile, toResume, toStartsAt, type BusyRange } from '@/data/mappers';
+import { fromResume, toBooking, toBookingPet, toBusyRange, toProfile, toResume, toStartsAt, type BusyRange } from '@/data/mappers';
 import type { Booking, Resume, UserProfile } from '@/data/types';
 import { registerForPush } from '@/lib/notifications';
 import { friendlyError, isRemote, supabase } from '@/lib/supabase';
@@ -25,6 +25,17 @@ interface UserData {
   enrollments: string[]; // ids de cursos
   applications: string[]; // ids de vagas
   resume: Resume | null;
+}
+
+/** Agendamentos do cliente com os pets de cada um (preço, porte corrigido, boletim). */
+async function fetchBookings(uid: string): Promise<Booking[] | null> {
+  const { data, error } = await supabase!.from('bookings').select('*').eq('user_id', uid).order('starts_at', { ascending: false });
+  if (error) return null;
+  const list = (data ?? []).map(toBooking);
+  const ids = list.filter((b) => b.petIds?.length).map((b) => b.id);
+  if (!ids.length) return list;
+  const pets = await supabase!.from('booking_pets').select('*, pet_reports(pet_id)').in('booking_id', ids);
+  return list.map((b) => (b.petIds ? { ...b, pets: (pets.data ?? []).filter((p) => p.booking_id === b.id).map(toBookingPet) } : b));
 }
 
 const empty: UserData = { user: null, favorites: [], bookings: [], enrollments: [], applications: [], resume: null };
@@ -76,7 +87,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void registerForPush('cliente', uid);
     const [profile, bookings, favs, enr, apps, resume] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
-      supabase.from('bookings').select('*').eq('user_id', uid).order('starts_at', { ascending: false }),
+      fetchBookings(uid),
       supabase.from('favorites').select('professional_id').eq('user_id', uid),
       supabase.from('enrollments').select('course_id, status').eq('user_id', uid),
       supabase.from('applications').select('job_id').eq('user_id', uid),
@@ -84,7 +95,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ]);
     setState((s) => ({
       user: profile.data ? toProfile(profile.data, email ?? s.user?.email ?? '') : s.user,
-      bookings: bookings.error ? s.bookings : (bookings.data ?? []).map(toBooking),
+      bookings: bookings ?? s.bookings,
       favorites: favs.error ? s.favorites : (favs.data ?? []).map((f) => f.professional_id),
       enrollments: enr.error ? s.enrollments : (enr.data ?? []).filter((e) => e.status !== 'cancelado').map((e) => e.course_id),
       applications: apps.error ? s.applications : (apps.data ?? []).map((a) => a.job_id),
@@ -205,6 +216,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [sync]);
   const isFavorite = useCallback((id: string) => state.favorites.includes(id), [state.favorites]);
 
+  const refreshBookings = useCallback(async () => {
+    if (!supabase || !userId.current) return;
+    const list = await fetchBookings(userId.current);
+    if (list) setState((st) => ({ ...st, bookings: list }));
+  }, []);
+
   const createBooking = useCallback<AppStore['createBooking']>(async (b) => {
     if (supabase && userId.current) {
       const { data, error } = await supabase
@@ -216,7 +233,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           starts_at: toStartsAt(b.date, b.time),
           notes: b.notes ?? null,
           place: b.place ?? 'local',
-          address_id: b.place === 'domicilio' ? b.addressId : null,
+          address_id: b.place && b.place !== 'local' ? b.addressId : null,
+          // Só entram quando usados: assim a reserva comum não depende destas colunas.
+          ...(b.petIds?.length ? { pet_ids: b.petIds } : {}),
+          ...(b.prive ? { prive: true } : {}),
           payment_method: b.paymentMethod ?? 'local',
           payment_plan: b.paymentMethod === 'mercadopago' ? b.paymentPlan ?? 'total' : null,
         })
@@ -225,12 +245,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (error || !data) return { ok: false, error: friendlyError(error) };
       const booking = toBooking(data);
       setState((s) => ({ ...s, bookings: [booking, ...s.bookings] }));
+      if (booking.petIds) void refreshBookings();
       return { ok: true, data: booking };
     }
     const booking: Booking = { ...b, id: `b-${Date.now()}`, status: 'confirmado', createdAt: new Date().toISOString() };
     setState((s) => ({ ...s, bookings: [booking, ...s.bookings] }));
     return { ok: true, data: booking };
-  }, []);
+  }, [refreshBookings]);
 
   const cancelBooking = useCallback((id: string) => {
     setState((s) => ({ ...s, bookings: s.bookings.map((b) => (b.id === id ? { ...b, status: 'cancelado' } : b)) }));
@@ -240,18 +261,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const res = await supabase!.from('bookings').update({ status: 'cancelado' }).eq('id', id).select('*').maybeSingle();
         if (!res.error && res.data) {
           const updated = toBooking(res.data);
-          setState((s) => ({ ...s, bookings: s.bookings.map((b) => (b.id === id ? updated : b)) }));
+          setState((s) => ({ ...s, bookings: s.bookings.map((b) => (b.id === id ? { ...updated, pets: b.pets } : b)) }));
         }
         return res;
       });
     }
   }, [sync]);
-
-  const refreshBookings = useCallback(async () => {
-    if (!supabase || !userId.current) return;
-    const { data, error } = await supabase.from('bookings').select('*').eq('user_id', userId.current).order('starts_at', { ascending: false });
-    if (!error) setState((s) => ({ ...s, bookings: (data ?? []).map(toBooking) }));
-  }, []);
 
   const getAvailability = useCallback<AppStore['getAvailability']>(async (professionalId, day) => {
     const busy: BusyRange[] = [];

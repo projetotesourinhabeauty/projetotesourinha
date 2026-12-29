@@ -72,6 +72,8 @@ export const noticeIcon = (kind: string) =>
     aprovado: 'ribbon',
     pontos: 'sparkles',
     pedido: 'bag-handle',
+    pet: 'paw',
+    prive: 'diamond-outline',
   }) as Record<string, string>)[kind] ?? 'notifications';
 
 /* ------------------------------------------------------------------ */

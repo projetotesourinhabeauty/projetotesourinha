@@ -34,6 +34,8 @@ export async function loadAll(): Promise<DB> {
     sb.from('applications').select('*'),
     sb.from('reviews').select('*'),
   ])
+  // Fora da lista de erros: o painel abre mesmo se a ficha dos pets não puder ser lida.
+  const { data: petRows } = await sb.from('booking_pets').select('booking_id, name, size, proposal').limit(5000)
   const err = q.find((r) => r.error)?.error
   if (err) throw new Error(err.message)
   const [pros, ps, svcs, crs, cnt, jbs, profs, bks, enr, apps, revs] = q.map((r) => (r.data ?? []) as Row[])
@@ -65,6 +67,7 @@ export async function loadAll(): Promise<DB> {
     state: p.state ?? '',
     alumniClaimed: !!p.alumni_claimed,
     approvedAt: p.approved_at ?? undefined,
+    prive: !!p.prive,
   }))
 
   const services: AdminService[] = svcs!.map((s) => ({
@@ -147,7 +150,10 @@ export async function loadAll(): Promise<DB> {
       commissionPercent: b.commission_percent == null ? null : Number(b.commission_percent),
       commissionAmount: b.commission_amount == null ? null : Number(b.commission_amount),
       commissionRule: b.commission_rule_name ?? null,
-      homeArea: b.place === 'domicilio' ? b.home_area ?? 'endereço do cliente' : null,
+      pickup: b.place === 'leva_traz',
+      prive: !!b.prive,
+      pets: petRows?.filter((x) => x.booking_id === b.id).map((x) => `${x.name} (${x.size})`).join(', ') || null,
+      homeArea: b.place === 'domicilio' || b.place === 'leva_traz' ? b.home_area ?? 'endereço do cliente' : null,
       travelFee: b.travel_fee == null ? null : Number(b.travel_fee),
     }
   })
@@ -212,11 +218,19 @@ export async function saveItem(c: keyof DB, item: any): Promise<string> {
     id = data.id
   }
   if (c === 'professionals') {
-    const del = await sb.from('professional_services').delete().eq('professional_id', id)
-    if (del.error) throw new Error(del.error.message)
+    // Só o que mudou: apagar e recriar perderia o preço, a tabela de portes e o preço Privé do profissional.
+    const cur = await sb.from('professional_services').select('service_id').eq('professional_id', id)
+    if (cur.error) throw new Error(cur.error.message)
+    const before = cur.data.map((x) => x.service_id as string)
     const ids = (item.serviceIds as string[]).filter(isUuid)
-    if (ids.length) {
-      const ins = await sb.from('professional_services').insert(ids.map((service_id) => ({ professional_id: id, service_id })))
+    const gone = before.filter((x) => !ids.includes(x))
+    const added = ids.filter((x) => !before.includes(x))
+    if (gone.length) {
+      const del = await sb.from('professional_services').delete().eq('professional_id', id).in('service_id', gone)
+      if (del.error) throw new Error(del.error.message)
+    }
+    if (added.length) {
+      const ins = await sb.from('professional_services').insert(added.map((service_id) => ({ professional_id: id, service_id })))
       if (ins.error) throw new Error(ins.error.message)
     }
     // Profissional novo ganha a grade padrão (seg a sáb, 9h–12h e 13h–19h).

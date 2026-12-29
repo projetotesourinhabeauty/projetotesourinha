@@ -1,4 +1,4 @@
-import type { CategoryId, Review, ServicePlace } from '@/data/types';
+import type { BookingPet, CategoryId, PetStage, PetTable, Review, ServicePlace } from '@/data/types';
 
 /** Tipos exclusivos do app do profissional (Tesourinha Pro). */
 
@@ -34,8 +34,15 @@ export interface Appointment {
   retainedAmount?: number;
   refundAmount?: number;
   refundStatus?: 'pendente' | 'feito' | 'falhou';
-  /** Atendimento a domicílio: o deslocamento já está dentro de price. */
+  /** No endereço do cliente (domicílio ou leva e traz): o deslocamento já está dentro de price. */
   atHome?: boolean;
+  /** Leva e traz: busca o pet, atende no seu local e devolve. */
+  pickup?: boolean;
+  /** Reservado pela área Privé. */
+  prive?: boolean;
+  /** Pet Show */
+  petStage?: PetStage;
+  pets?: BookingPet[];
   travelFee?: number;
   /** A comissão desta reserva inclui o deslocamento. */
   commissionOnTravel?: boolean;
@@ -53,6 +60,11 @@ export interface OfferedService {
   price: number;
   durationMin: number;
   place?: ServicePlace;
+  /** Pet Show: preço e tempo por porte e pelagem. */
+  petTable?: PetTable;
+  pickup?: boolean;
+  /** Preço na área Privé; null: fora do Privé. */
+  privePrice?: number | null;
 }
 
 /** Expediente de um dia da semana (0 = domingo). */
@@ -86,6 +98,10 @@ export interface ProProfile {
   avatarColor: string;
   /** URL pública da foto de perfil (Supabase Storage). */
   avatarUrl?: string;
+  /** Selo Tesourinha Privé (dado pela curadoria). */
+  prive?: boolean;
+  /** Pet Show: só atende com raiva e múltipla em dia. */
+  petVaccinesRequired?: boolean;
 }
 
 /** Cadastro novo passa por análise da Associação (feita no painel admin). */
