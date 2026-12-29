@@ -82,6 +82,7 @@ node scripts/build-vercel.mjs           # saída em dist/
 
 - Apps Expo: `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY` (modelo em `apps/mobile/.env.example`). Sem elas o app roda em modo demonstração.
 - Painel: `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (ou as `EXPO_PUBLIC_*`), `VITE_SITE_URL`.
+- Dados de exemplo do painel: ficam em `apps/admin/src/data/demo` e só no navegador, nunca no banco. O administrador liga na Visão geral. Tela nova do painel ganha dados ali e uma dica em `DemoBanner.tsx`.
 - Na Vercel, as mesmas variáveis ficam no projeto `projetotesourinha`.
 
 ## Regras de negócio que o código precisa respeitar

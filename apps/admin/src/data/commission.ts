@@ -1,3 +1,5 @@
+import { demoAudit, demoRules } from './demo/commission'
+import { demoState, isoAt } from './demo/mode'
 import { supabase } from './supabase'
 
 /**
@@ -105,28 +107,62 @@ const toRow = (r: RuleInput): Row => ({
 /* ------------------------------------------------------------------ */
 
 const memory = {
-  rules: [
-    {
-      id: 'demo-padrao',
-      name: 'Padrão da plataforma',
-      kind: 'regra',
-      scope: 'global',
-      vertical: null,
-      categoryId: null,
-      professionalId: null,
-      city: null,
-      state: null,
-      welcomeDays: null,
-      percent: 0,
-      maxAmount: null,
-      startsAt: null,
-      endsAt: null,
-      active: true,
-      notes: 'Defina aqui o percentual padrão cobrado sobre os serviços pagos pelo app.',
-      updatedAt: new Date().toISOString(),
-    },
-  ] as CommissionRule[],
-  audit: [] as AuditEntry[],
+  rules: demoRules(),
+  audit: demoAudit((r) => ({ ...toRow(r), id: r.id })),
+  /** Montado no primeiro uso: avisos do aumento e da campanha que já estão nas regras. */
+  notices: null as Notice[] | null,
+  days: 30,
+  travel: false,
+}
+
+/** O que a função do banco calcula: a taxa de cada serviço de cada parceiro antes e depois da mudança. */
+function demoImpact(before: CommissionRule[], after: CommissionRule[], changed: (CommissionRule | undefined)[]): Impact[] {
+  const db = demoState.db
+  const now = Date.now()
+  const moments = [now, ...changed.map((r) => (r?.startsAt ? Date.parse(r.startsAt) : 0)).filter((t) => t > now)].sort((a, b) => a - b)
+  return (db?.professionals ?? []).filter((p) => p.active).flatMap((p) => {
+    for (const t of moments) {
+      const at = new Date(t)
+      const diffs = p.serviceIds.flatMap((id) => {
+        const svc = db!.services.find((s) => s.id === id)
+        if (!svc) return []
+        const ctx: ResolveContext = {
+          professionalId: p.id, categoryId: svc.categoryId, vertical: svc.categoryId === 'pet' ? 'pet' : 'beleza', price: svc.priceFrom,
+          city: p.city, state: p.state, alumni: p.tesourinhaAlumni, approvedAt: p.approvedAt,
+        }
+        const [a, b] = [resolve(before, ctx, at), resolve(after, ctx, at)]
+        const [oldPercent, newPercent, oldCap, newCap] = [a?.percent ?? 0, b?.percent ?? 0, a?.maxAmount ?? null, b?.maxAmount ?? null]
+        const delta = Math.min((svc.priceFrom * newPercent) / 100, newCap ?? Infinity) - Math.min((svc.priceFrom * oldPercent) / 100, oldCap ?? Infinity)
+        return oldPercent === newPercent && oldCap === newCap ? [] : [{ oldPercent, newPercent, oldCap, newCap, delta }]
+      })
+      if (!diffs.length) continue
+      const { delta, ...top } = diffs.reduce((a, b) => (Math.abs(b.delta) > Math.abs(a.delta) ? b : a))
+      const kind = delta > 0 ? ('aumento' as const) : ('reducao' as const)
+      return [{
+        professionalId: p.id, professionalName: p.name, kind, effectiveAt: at.toISOString(), ...top, services: diffs.length, totalServices: p.serviceIds.length,
+        shortNotice: kind === 'aumento' && t < now + memory.days * 864e5, noticeDays: memory.days,
+      }]
+    }
+    return []
+  })
+}
+
+const toNotices = (list: Impact[], rule: CommissionRule | undefined, createdAt: string, prefix: string): Notice[] =>
+  list.map(({ professionalName: _, ...x }) => ({ ...x, id: `${prefix}-${x.professionalId}`, ruleName: rule?.name ?? 'Regra', endsAt: rule?.endsAt ?? null, createdAt, remindedAt: null, supersededAt: null }))
+
+const demoNotices = () =>
+  (memory.notices ??= [['demo-padrao-novo', -5], ['demo-spa', -9]].flatMap(([id, days]) => {
+    const rules = demoRules()
+    const rule = rules.find((r) => r.id === id)!
+    const list = demoImpact(rules.filter((r) => r.id !== id), rules, [rule]).map((x) => ({ ...x, effectiveAt: rule.startsAt!, shortNotice: false }))
+    return toNotices(list, rule, isoAt(Number(days), 9, 20), String(id))
+  }))
+
+/** Troca as regras na memória e gera os avisos, como o banco faz ao salvar. */
+function demoSwap(after: CommissionRule[], before: CommissionRule | undefined, now: CommissionRule | undefined) {
+  const list = demoImpact(memory.rules, after, [before, now])
+  memory.notices = [...toNotices(list, now ?? before, new Date().toISOString(), String(Date.now())), ...demoNotices()]
+  memory.rules = after
 }
 
 const logDemo = (action: AuditEntry['action'], before: CommissionRule | null, after: CommissionRule | null) => {
@@ -166,13 +202,13 @@ export async function saveRule(r: RuleInput): Promise<void> {
   if (!supabase) {
     const now = new Date().toISOString()
     if (r.id) {
-      const before = memory.rules.find((x) => x.id === r.id) ?? null
+      const before = memory.rules.find((x) => x.id === r.id)
       const after = { ...(r as CommissionRule), updatedAt: now }
-      memory.rules = memory.rules.map((x) => (x.id === r.id ? after : x))
-      logDemo('alterou', before, after)
+      demoSwap(memory.rules.map((x) => (x.id === r.id ? after : x)), before, after)
+      logDemo('alterou', before ?? null, after)
     } else {
       const created = { ...r, id: `demo-${Date.now()}`, updatedAt: now } as CommissionRule
-      memory.rules.push(created)
+      demoSwap([...memory.rules, created], undefined, created)
       logDemo('criou', null, created)
     }
     return
@@ -183,16 +219,16 @@ export async function saveRule(r: RuleInput): Promise<void> {
 
 export async function deleteRule(id: string): Promise<void> {
   if (!supabase) {
-    const before = memory.rules.find((x) => x.id === id) ?? null
-    memory.rules = memory.rules.filter((x) => x.id !== id)
-    logDemo('apagou', before, null)
+    const before = memory.rules.find((x) => x.id === id)
+    demoSwap(memory.rules.filter((x) => x.id !== id), before, undefined)
+    logDemo('apagou', before ?? null, null)
     return
   }
   fail((await sb().from('commission_rules').delete().eq('id', id)).error)
 }
 
 export async function listAudit(): Promise<AuditEntry[]> {
-  if (!supabase) return memory.audit
+  if (!supabase) return [...memory.audit]
   const { data, error } = await sb()
     .from('audit_log')
     .select('id, action, actor_name, at, before, after')
@@ -227,14 +263,17 @@ export async function preview(
 /* ------------------------------------------------------------------ */
 
 export async function getCommissionOnTravel(): Promise<boolean> {
-  if (!supabase) return false
+  if (!supabase) return memory.travel
   const { data, error } = await sb().rpc('commission_on_travel')
   fail(error)
   return !!data
 }
 
 export async function saveCommissionOnTravel(on: boolean): Promise<void> {
-  if (!supabase) return
+  if (!supabase) {
+    memory.travel = on
+    return
+  }
   fail((await sb().rpc('admin_save_commission_on_travel', { p_on: on })).error)
 }
 
@@ -279,11 +318,14 @@ export interface Notice {
 }
 
 const num = (v: unknown) => (v == null ? null : Number(v))
-const memoryNotice = { days: 30 }
 
 /** Quem seria avisado se a regra fosse salva assim (ou excluída). Nada é gravado. */
 export async function impactOf(r: RuleInput, remove = false): Promise<Impact[]> {
-  if (!supabase) return []
+  if (!supabase) {
+    const old = memory.rules.find((x) => x.id === r.id)
+    const next = { ...r, id: r.id ?? 'nova', updatedAt: '' } as CommissionRule
+    return demoImpact(memory.rules, [...memory.rules.filter((x) => x.id !== r.id), ...(remove ? [] : [next])], [old, next])
+  }
   const rule = { ...toRow(r), ...(r.id ? { id: r.id } : {}) }
   const { data, error } = await sb().rpc('admin_commission_impact', { p_rule: rule, p_delete: remove })
   fail(error)
@@ -304,7 +346,7 @@ export async function impactOf(r: RuleInput, remove = false): Promise<Impact[]> 
 }
 
 export async function listNotices(): Promise<Notice[]> {
-  if (!supabase) return []
+  if (!supabase) return [...demoNotices()]
   const { data, error } = await sb().from('commission_notices').select('*').order('created_at', { ascending: false }).limit(500)
   fail(error)
   return ((data ?? []) as Row[]).map((x) => ({
@@ -329,7 +371,7 @@ export async function listNotices(): Promise<Notice[]> {
 }
 
 export async function getNoticeDays(): Promise<number> {
-  if (!supabase) return memoryNotice.days
+  if (!supabase) return memory.days
   const { data, error } = await sb().rpc('commission_notice_days')
   fail(error)
   return Number(data ?? 30)
@@ -338,7 +380,7 @@ export async function getNoticeDays(): Promise<number> {
 export async function saveNoticeDays(days: number): Promise<void> {
   if (!Number.isInteger(days) || days < 0 || days > 180) throw new Error('O prazo do aviso vai de 0 a 180 dias.')
   if (!supabase) {
-    memoryNotice.days = days
+    memory.days = days
     return
   }
   fail((await sb().rpc('admin_save_commission_notice', { p_days: days })).error)

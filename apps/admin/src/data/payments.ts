@@ -1,3 +1,4 @@
+import { demoAccounts, demoPaymentAudit, demoPaymentSettings, demoRefunds, demoWebhook } from './demo/finance'
 import { supabase } from './supabase'
 
 /**
@@ -104,7 +105,7 @@ export interface WebhookStatus {
 
 /** Último aviso do Mercado Pago aceito e último recusado pela assinatura. */
 export async function getWebhookStatus(): Promise<WebhookStatus> {
-  if (!supabase) return { acceptedAt: null, rejectedAt: null }
+  if (!supabase) return demoWebhook()
   const { data, error } = await sb().rpc('admin_webhook_status')
   fail(error)
   const r = ((data ?? []) as Row[])[0]
@@ -124,20 +125,8 @@ export async function saveWebhookSecret(secret: string): Promise<void> {
 
 /* Modo demonstração: guarda só a dica, como o banco faria. */
 const memory: { settings: PaymentSettings; audit: PaymentAudit[] } = {
-  settings: {
-    allowPayLocal: true,
-    clientId: '',
-    tokenHint: null,
-    tokenLive: null,
-    tokenSetAt: null,
-    clientSecretSetAt: null,
-    webhookSecretSetAt: null,
-    depositMin: 20,
-    depositMax: 50,
-    freeCancelHours: 24,
-    paymentWindowMinutes: 30,
-  },
-  audit: [],
+  settings: demoPaymentSettings(),
+  audit: demoPaymentAudit(),
 }
 
 export const TOKEN_RE = /^(APP_USR|TEST)-[A-Za-z0-9-]{20,250}$/
@@ -188,7 +177,7 @@ export async function saveRules(input: BookingRules): Promise<void> {
 
 /** Devoluções de horários pagos pelo app que foram cancelados ou tiveram falta. */
 export async function listRefunds(): Promise<Refund[]> {
-  if (!supabase) return []
+  if (!supabase) return demoRefunds()
   const { data, error } = await sb()
     .from('bookings')
     .select('id, professional_id, starts_at, status, cancelled_by, cancelled_at, paid_amount, retained_amount, refund_amount, refund_status, refund_error, refund_attempts, refunded_at')
@@ -278,14 +267,14 @@ export async function testConnection(): Promise<TestResult> {
 }
 
 export async function listAccounts(): Promise<PartnerAccount[]> {
-  if (!supabase) return []
+  if (!supabase) return demoAccounts()
   const { data, error } = await sb().from('mp_accounts').select('professional_id, nickname, live, connected_at, expires_at').order('connected_at', { ascending: false })
   fail(error)
   return (data ?? []).map((a: Row) => ({ professionalId: a.professional_id, nickname: a.nickname, live: a.live, connectedAt: a.connected_at, expiresAt: a.expires_at }))
 }
 
 export async function listAudit(): Promise<PaymentAudit[]> {
-  if (!supabase) return memory.audit
+  if (!supabase) return [...memory.audit]
   const { data, error } = await sb()
     .from('audit_log')
     .select('id, actor_name, at, before, after')

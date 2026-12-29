@@ -1,3 +1,4 @@
+import { demoPriveAction, demoPriveData, demoPrivePending } from './demo/prive'
 import { supabase } from './supabase'
 
 /** Tesourinha Privé no painel (migração 0028): candidaturas, membros, convites e concierge. */
@@ -35,14 +36,14 @@ export interface PriveData {
 
 type Row = Record<string, any>
 const rpc = async (name: string, args: Row) => {
-  if (!supabase) throw new Error('Disponível só no painel conectado ao banco.')
+  if (!supabase) return demoPriveAction(name, args)
   const { data, error } = await supabase.rpc(name, args)
   if (error) throw new Error(error.message)
   return data
 }
 
 export async function loadPrive(): Promise<PriveData> {
-  if (!supabase) return { applications: [], pros: [], members: [], invites: [], requests: [] }
+  if (!supabase) return demoPriveData()
   const q = await Promise.all([
     supabase.from('prive_applications').select('*').order('created_at', { ascending: false }).limit(200),
     supabase.from('prive_pros').select('*').order('since', { ascending: false }),
@@ -67,7 +68,7 @@ export async function loadPrive(): Promise<PriveData> {
 
 /** Número do menu: pedidos novos e candidaturas esperando. Falhou, não mostra nada. */
 export async function countPrivePending(): Promise<number> {
-  if (!supabase) return 0
+  if (!supabase) return demoPrivePending()
   const [a, b] = await Promise.all([
     supabase.from('prive_applications').select('id', { count: 'exact', head: true }).eq('status', 'pendente'),
     supabase.from('concierge_requests').select('id', { count: 'exact', head: true }).eq('status', 'novo'),

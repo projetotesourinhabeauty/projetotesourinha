@@ -1,3 +1,4 @@
+import { demoLines, demoTotals } from './demo/finance'
 import { supabase } from './supabase'
 
 /**
@@ -51,7 +52,7 @@ export const monthRange = (month: string) => {
 }
 
 export async function listPartnerTotals(month: string): Promise<PartnerTotals[]> {
-  if (!supabase) return []
+  if (!supabase) return demoTotals(month)
   const { from, to } = monthRange(month)
   const { data, error } = await supabase.rpc('admin_partner_statements', { p_from: from, p_to: to })
   if (error) throw new Error(error.message)
@@ -74,7 +75,7 @@ export async function listPartnerTotals(month: string): Promise<PartnerTotals[]>
 }
 
 export async function listPartnerLines(professionalId: string, month: string): Promise<PartnerLine[]> {
-  if (!supabase) return []
+  if (!supabase) return demoLines(month, professionalId)
   const { from, to } = monthRange(month)
   const { data, error } = await supabase.rpc('partner_statement', { p_professional: professionalId, p_from: from, p_to: to })
   if (error) throw new Error(error.message)
