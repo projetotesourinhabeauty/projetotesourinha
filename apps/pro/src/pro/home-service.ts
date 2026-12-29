@@ -37,6 +37,13 @@ export async function getHomeService(): Promise<HomeServiceSettings> {
   };
 }
 
+/** A comissão vale também sobre a taxa de deslocamento? Decisão do admin; null quando não deu para consultar. */
+export async function getCommissionOnTravel(): Promise<boolean | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('commission_on_travel');
+  return error ? null : !!data;
+}
+
 export async function saveHomeService(s: HomeServiceSettings): Promise<void> {
   if (!supabase) throw new Error('Disponível só na versão conectada ao servidor.');
   const { error } = await supabase.rpc('save_home_service', {

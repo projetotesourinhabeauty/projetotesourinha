@@ -91,6 +91,7 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
       refundStatus: b.refund_status ?? undefined,
       atHome: b.place === 'domicilio',
       travelFee: b.travel_fee == null ? undefined : Number(b.travel_fee),
+      commissionOnTravel: !!b.commission_on_travel,
       travelMin: b.travel_min ?? 0,
       distanceKm: b.distance_km ?? undefined,
       homeArea: b.home_area ?? undefined,

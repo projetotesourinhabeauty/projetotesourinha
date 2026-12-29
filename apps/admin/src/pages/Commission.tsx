@@ -11,6 +11,7 @@ import {
   changeLabel,
   deleteRule,
   fromLocalInput,
+  getCommissionOnTravel,
   getNoticeDays,
   impactOf,
   impactSummary,
@@ -19,6 +20,7 @@ import {
   listRules,
   pct,
   preview,
+  saveCommissionOnTravel,
   saveNoticeDays,
   saveRule,
   statusOf,
@@ -123,17 +125,19 @@ export default function Commission() {
   const [audit, setAudit] = useState<AuditEntry[]>([])
   const [notices, setNotices] = useState<Notice[]>([])
   const [noticeDays, setNoticeDays] = useState(30)
+  const [onTravel, setOnTravel] = useState(false)
   const [error, setError] = useState('')
   const [edit, setEdit] = useState<RuleInput | null>(null)
 
   const load = useCallback(async () => {
     try {
       setError('')
-      const [r, a, n, d] = await Promise.all([listRules(), listAudit(), listNotices(), getNoticeDays()])
+      const [r, a, n, d, t] = await Promise.all([listRules(), listAudit(), listNotices(), getNoticeDays(), getCommissionOnTravel()])
       setRules(r)
       setAudit(a)
       setNotices(n)
       setNoticeDays(d)
+      setOnTravel(t)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -162,6 +166,20 @@ export default function Commission() {
           : ORDER[a.scope] - ORDER[b.scope] || a.name.localeCompare(b.name, 'pt-BR'),
       )
   }, [all, tab])
+
+  const toggleTravel = async (on: boolean) => {
+    const question = on
+      ? `Cobrar comissão também sobre a taxa de deslocamento?\n\nVale já nas próximas reservas a domicílio, sem o prazo de aviso de ${noticeDays} dias. Quem atende a domicílio recebe um aviso agora.`
+      : 'Deixar de cobrar comissão sobre a taxa de deslocamento?\n\nVale já nas próximas reservas a domicílio. Quem atende a domicílio recebe um aviso agora.'
+    if (!window.confirm(question)) return
+    try {
+      await saveCommissionOnTravel(on)
+      setOnTravel(on)
+      toast(on ? 'Comissão sobre o deslocamento ligada' : 'Comissão sobre o deslocamento desligada')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
 
   const toggle = async (r: CommissionRule, active: boolean) => {
     try {
@@ -276,6 +294,20 @@ export default function Commission() {
               {!rules && !error && <div className="empty">Carregando…</div>}
             </div>
           </div>
+
+          {tab === 'regras' && (
+            <div className="card card-pad" style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 16 }}>
+              <div style={{ flex: 1 }}>
+                <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Comissão sobre a taxa de deslocamento</h3>
+                <p className="muted" style={{ fontSize: 13.5, margin: 0, lineHeight: 1.5 }}>
+                  {onTravel
+                    ? 'Ligada: no atendimento a domicílio, a comissão vale sobre o serviço e o deslocamento.'
+                    : 'Desligada: no atendimento a domicílio, a comissão vale só sobre o serviço, e o deslocamento fica com o profissional.'}
+                </p>
+              </div>
+              <Switch on={onTravel} label="Comissão sobre a taxa de deslocamento" onChange={(v) => void toggleTravel(v)} />
+            </div>
+          )}
 
           <div className="grid two" style={{ marginTop: 18 }}>
             <Simulator />

@@ -886,6 +886,37 @@ const base = Number((await db.query(`select coalesce(ps.price, s.price_from) p f
 r = await homeBook(C, 12, near, ', travel_fee, travel_min, distance_km', ', 0, 0, 1');
 const hb = r.rows?.[0];
 check('taxa, trajeto e preço são do servidor', r.ok && Number(hb.travel_fee) === 9 && Number(hb.price) === base + 9 && hb.travel_min === 30 && hb.distance_km === 3 && hb.home_area === 'Centro, São Paulo', r.error ?? JSON.stringify({ fee: hb?.travel_fee, price: hb?.price, base }));
+
+// Comissão sobre o deslocamento: desligada por padrão, opção do admin, gravada na reserva
+const amt = async (id) => (await db.query(`select commission_percent::float p, commission_amount::float a, commission_on_travel t, price::float price, travel_fee::float fee, deposit_amount::float dep from public.bookings where id = '${id}'`)).rows[0];
+await db.exec(`${su} create temp table regras_antes as select id from public.commission_rules where active; update public.commission_rules set active = false where active;
+  insert into public.commission_rules (name, kind, scope, professional_id, percent) values ('Acordo domicílio', 'regra', 'parceiro', '${ANA}', 50);`);
+r = await homeBook(C, 16, near);
+const off = await amt(r.rows?.[0]?.id);
+const offId = r.rows?.[0]?.id;
+check('padrão: comissão só sobre o serviço, sem o deslocamento', off && off.t === false && off.p === 50 && off.a === Math.round(base * off.p) / 100, JSON.stringify(off ?? r.error));
+r = await as(P, `select public.admin_save_commission_on_travel(true)`);
+check('profissional não muda a comissão do deslocamento', !r.ok, r.error);
+r = await as(A, `select public.admin_save_commission_on_travel(true)`);
+const travelNotes = (await db.query(`select count(*)::int n from public.notifications where user_id = '${P}' and title = 'Comissão no atendimento a domicílio'`)).rows[0].n;
+check('admin liga e quem atende a domicílio é avisado', r.ok && travelNotes === 1, r.error);
+r = await as(A, `select public.admin_save_commission_on_travel(true)`);
+check('salvar sem mudar não repete o aviso', (await db.query(`select count(*)::int n from public.notifications where user_id = '${P}' and title = 'Comissão no atendimento a domicílio'`)).rows[0].n === 1);
+check('mudança fica na auditoria', (await db.query(`select count(*)::int n from public.audit_log where after->>'commission_on_travel' = 'true' and before->>'commission_on_travel' = 'false'`)).rows[0].n === 1);
+r = await homeBook(C, 20, near, ', commission_on_travel', ', false');
+const on = await amt(r.rows?.[0]?.id);
+check('ligada: comissão sobre serviço e deslocamento, sem o app decidir', on && on.t === true && on.p === 50 && on.a === Math.round((base + 9) * on.p) / 100, JSON.stringify(on ?? r.error));
+check('reserva anterior mantém a comissão', JSON.stringify(await amt(offId)) === JSON.stringify(off));
+r = await as(A, `update public.bookings set commission_on_travel = true where id = '${offId}'`);
+check('nem o admin muda a base da comissão de uma reserva', !r.ok, r.error);
+await as(A, `select public.admin_save_commission_on_travel(false)`);
+// Sinal: a mínima cobre a comissão, com a mesma base (50% de comissão > sinal padrão)
+await db.exec(`${su} insert into public.mp_accounts (professional_id, mp_user_id) values ('${ANA}', 'mp-dom') on conflict do nothing; update public.professionals set prepay_mode = 'sinal' where id = '${ANA}';`);
+r = await homeBook(C, 24, near, ', payment_method, payment_plan', `, 'mercadopago', 'sinal'`);
+const dep = await amt(r.rows?.[0]?.id);
+check('sinal cobre a comissão calculada sem o deslocamento', dep && dep.p === 50 && dep.dep === dep.a && dep.a === Math.round(base * dep.p) / 100, JSON.stringify(dep ?? r.error));
+await db.exec(`${su} delete from public.bookings where id in ('${offId}', '${r.rows?.[0]?.id}'); delete from public.commission_rules where name = 'Acordo domicílio'; update public.commission_rules set active = true where id in (select id from regras_antes); drop table regras_antes; update public.professionals set prepay_mode = 'nenhum' where id = '${ANA}';`);
+
 await db.exec(su);
 const homeNote = (await db.query(`select body from public.notifications where user_id = '${P}' and kind = 'novo_agendamento' and link = '/appointment/${hb?.id}'`)).rows[0]?.body;
 check('aviso diz que é a domicílio, sem o endereço', /a domicílio/.test(homeNote ?? '') && !/Paulista/.test(homeNote), homeNote);

@@ -4547,8 +4547,9 @@ create or replace view public.my_course_classes with (security_invoker = true) a
 --  3. O cliente guarda endereços; a posição no mapa vem do CEP, consultado pelo servidor (função "cep").
 --  4. Na reserva, o banco confere o raio, calcula a taxa e bloqueia o trajeto antes e depois.
 --  5. O profissional só vê o endereço completo com a reserva garantida, e só até 2 dias depois.
--- A taxa de deslocamento entra no preço do agendamento: sinal, devolução, comissão e extrato
--- seguem a mesma conta de sempre, e bookings.travel_fee mostra quanto do preço é deslocamento.
+--  6. A comissão não vale sobre a taxa de deslocamento, a menos que o admin ligue a opção.
+-- A taxa de deslocamento entra no preço do agendamento: sinal, devolução e extrato seguem a mesma
+-- conta de sempre, e bookings.travel_fee mostra quanto do preço é deslocamento.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. CEPs já consultados (posição no mapa decidida pelo servidor, nunca pelo app)
@@ -4909,8 +4910,8 @@ create function public.guard_booking_place()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is not null
-     and (new.place, new.address_id, new.travel_fee, new.travel_min, new.distance_km, new.home_area)
-         is distinct from (old.place, old.address_id, old.travel_fee, old.travel_min, old.distance_km, old.home_area) then
+     and (new.place, new.address_id, new.travel_fee, new.travel_min, new.distance_km, new.home_area, new.commission_on_travel)
+         is distinct from (old.place, old.address_id, old.travel_fee, old.travel_min, old.distance_km, old.home_area, old.commission_on_travel) then
     raise exception 'O local do atendimento fica gravado na reserva e não pode ser alterado';
   end if;
   return new;
@@ -5026,3 +5027,152 @@ begin
   return new;
 end $$;
 revoke execute on function public.on_booking_notify() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 8. Comissão sobre o deslocamento: desligada por padrão, o admin liga em Comissões
+-- ---------------------------------------------------------------------------------------------
+alter table public.payment_settings add column commission_on_travel boolean not null default false;
+
+create function public.commission_on_travel()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select s.commission_on_travel from public.payment_settings s where s.id = 1), false)
+$$;
+revoke execute on function public.commission_on_travel() from public, anon;
+grant execute on function public.commission_on_travel() to authenticated;
+
+-- Quem atende a domicílio é avisado na hora; a mudança só vale para reservas novas.
+create function public.admin_save_commission_on_travel(p_on boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  p record;
+begin
+  if not public.is_admin() then
+    raise exception 'Somente administradores';
+  end if;
+  if p_on is null then
+    raise exception 'Escolha ligar ou desligar';
+  end if;
+  if p_on = public.commission_on_travel() then
+    return;
+  end if;
+  update public.payment_settings set commission_on_travel = p_on, updated_at = now() where id = 1;
+  for p in select profile_id from public.professionals
+            where home_service and active and status = 'aprovado' and profile_id is not null loop
+    perform public.notify_user(p.profile_id, 'pro', 'comissao', 'Comissão no atendimento a domicílio',
+      case when p_on then 'Nas novas reservas a domicílio, a comissão Tesourinha passa a valer também sobre a taxa de deslocamento.'
+           else 'Nas novas reservas a domicílio, a taxa de deslocamento fica inteira com você, sem comissão Tesourinha.' end
+      || ' Reservas já feitas não mudam.', '/commission');
+  end loop;
+end $$;
+revoke execute on function public.admin_save_commission_on_travel(boolean) from public, anon;
+grant execute on function public.admin_save_commission_on_travel(boolean) to authenticated;
+
+-- Gravado na reserva, como o percentual: mudar a opção não mexe em agendamentos já feitos.
+alter table public.bookings add column commission_on_travel boolean not null default false;
+alter table public.bookings alter column commission_amount set expression as (
+  round(case
+          when commission_cap is null
+            then (coalesce(price, 0) - case when commission_on_travel then 0 else coalesce(travel_fee, 0) end) * commission_percent / 100
+          else least((coalesce(price, 0) - case when commission_on_travel then 0 else coalesce(travel_fee, 0) end) * commission_percent / 100, commission_cap)
+        end, 2));
+
+-- Substitui a versão da 0019.
+create or replace function public.set_booking_commission()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  r record;
+begin
+  new.commission_rule_id   := null;
+  new.commission_rule_name := null;
+  new.commission_percent   := null;
+  new.commission_cap       := null;
+  new.commission_on_travel := new.place = 'domicilio' and public.commission_on_travel();
+  if new.source is distinct from 'app' then
+    return new;
+  end if;
+  select * into r from public.commission_rule_for(new.professional_id, new.service_id, now());
+  if found then
+    new.commission_rule_id   := r.rule_id;
+    new.commission_rule_name := r.rule_name;
+    new.commission_percent   := r.percent;
+    new.commission_cap       := r.max_amount;
+  else
+    new.commission_rule_name := 'Sem regra cadastrada';
+    new.commission_percent   := 0;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.set_booking_commission() from public, anon, authenticated;
+
+-- Substitui a versão da 0021: o sinal mínimo cobre a comissão, com a mesma base.
+create or replace function public.set_booking_payment()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  o record;
+  v_plan text := new.payment_plan;
+  v_comm numeric;
+  v_base numeric;
+  v_pct numeric;
+  v_hours int;
+begin
+  new.payment_status    := 'pendente';
+  new.payment_ref       := null;
+  new.payment_url       := null;
+  new.paid_at           := null;
+  new.paid_amount       := null;
+  new.payment_plan      := null;
+  new.deposit_amount    := null;
+  new.charge_amount     := null;
+  new.free_cancel_until := null;
+  new.cancelled_by      := null;
+  new.cancelled_at      := null;
+  new.retained_amount   := null;
+  new.refund_amount     := null;
+  new.refund_status     := null;
+  new.refund_ref        := null;
+  new.refund_error      := null;
+  new.refund_attempts   := 0;
+  new.refunded_at       := null;
+  if new.source is distinct from 'app' then
+    new.payment_method := 'local';
+    return new;
+  end if;
+
+  select free_cancel_hours into v_hours from public.payment_settings where id = 1;
+  new.free_cancel_until := new.starts_at - make_interval(hours => coalesce(v_hours, 24));
+
+  new.payment_method := coalesce(new.payment_method, 'local');
+  if coalesce(new.price, 0) <= 0 then
+    new.payment_method := 'local';   -- nada a pagar pelo app
+    return new;
+  end if;
+  select * into o from public.booking_payment_options(new.professional_id);
+  if new.payment_method = 'mercadopago' and not o.online then
+    raise exception 'Este profissional ainda não recebe pelo app. Escolha pagar no local.';
+  end if;
+  if new.payment_method = 'local' and not o.pay_local then
+    if o.prepay_mode = 'nenhum' then
+      raise exception 'Este profissional recebe pelo app. Escolha pagar agora com Pix ou cartão.';
+    end if;
+    raise exception 'Este profissional pede pagamento na reserva. Escolha pagar pelo app.';
+  end if;
+  if new.payment_method = 'local' then
+    return new;
+  end if;
+
+  v_plan := coalesce(v_plan, 'total');
+  if v_plan = 'sinal' and o.prepay_mode <> 'sinal' then
+    raise exception 'Este profissional não trabalha com sinal. Escolha pagar o valor total.';
+  end if;
+
+  -- commission_amount é coluna calculada e ainda vem vazia aqui: mesma conta da coluna.
+  v_base := new.price - case when new.commission_on_travel then 0 else coalesce(new.travel_fee, 0) end;
+  v_comm := round(case when new.commission_cap is null then v_base * coalesce(new.commission_percent, 0) / 100
+                       else least(v_base * coalesce(new.commission_percent, 0) / 100, new.commission_cap) end, 2);
+  v_pct := coalesce(o.deposit_percent, 0);
+  new.payment_plan   := v_plan;
+  new.deposit_amount := least(new.price, greatest(round(new.price * v_pct / 100, 2), v_comm));
+  new.charge_amount  := case when v_plan = 'sinal' then new.deposit_amount else new.price end;
+  return new;
+end $$;
+revoke execute on function public.set_booking_payment() from public, anon, authenticated;

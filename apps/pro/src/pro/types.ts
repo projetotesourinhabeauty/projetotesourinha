@@ -37,6 +37,8 @@ export interface Appointment {
   /** Atendimento a domicílio: o deslocamento já está dentro de price. */
   atHome?: boolean;
   travelFee?: number;
+  /** A comissão desta reserva inclui o deslocamento. */
+  commissionOnTravel?: boolean;
   travelMin?: number;
   distanceKm?: number;
   /** Bairro e cidade, visíveis desde a reserva. */

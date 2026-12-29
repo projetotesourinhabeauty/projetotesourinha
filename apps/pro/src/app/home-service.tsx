@@ -8,7 +8,7 @@ import { BottomBar, Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Button, Card, EmptyState, Field, ListGroup, ListRow, Text } from '@/components/ui';
 import { formatDuration, formatPrice } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
-import { getHomeService, saveHomeService, type HomeServiceSettings } from '@/pro/home-service';
+import { getCommissionOnTravel, getHomeService, saveHomeService, type HomeServiceSettings } from '@/pro/home-service';
 import { usePro } from '@/store/pro-store';
 import { colors, spacing } from '@/theme';
 
@@ -22,10 +22,12 @@ export default function HomeService() {
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [onTravel, setOnTravel] = useState<boolean | null>(null);
   const atHome = services.filter((s) => s.place === 'domicilio' || s.place === 'ambos').length;
 
   const load = useCallback(() => {
     setLoadError('');
+    void getCommissionOnTravel().then(setOnTravel);
     getHomeService().then(
       (s) => { setForm(s); setFee(s.fee ? String(s.fee).replace('.', ',') : ''); },
       (e) => setLoadError(message(e)),
@@ -89,7 +91,7 @@ export default function HomeService() {
                       : form.feeMode === 'km'
                         ? `Exemplo: a 5 km, o cliente paga ${formatPrice(feeNum * 5)} a mais.`
                         : `O cliente paga ${formatPrice(feeNum)} a mais, em qualquer distância dentro do raio.`}
-                    {' '}A taxa entra no valor do atendimento e na comissão.
+                    {feeNum > 0 && onTravel !== null && (onTravel ? ' A comissão Tesourinha também vale sobre esta taxa.' : ' Esta taxa fica com você, sem comissão Tesourinha.')}
                   </Text>
                 </View>
 

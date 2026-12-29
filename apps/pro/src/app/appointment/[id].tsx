@@ -95,7 +95,7 @@ export default function AppointmentDetail() {
                 key="comissao"
                 icon="pricetag-outline"
                 title={`Comissão Tesourinha (${appt.commissionPercent.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%)`}
-                subtitle="Taxa gravada no momento da reserva"
+                subtitle={(appt.travelFee ?? 0) > 0 ? (appt.commissionOnTravel ? 'Sobre o serviço e o deslocamento' : 'Só sobre o serviço, sem o deslocamento') : 'Taxa gravada no momento da reserva'}
                 value={`− ${formatPrice(appt.commissionAmount ?? 0)}`}
               />,
               <ListRow key="liquido" icon="wallet-outline" title="Você recebe" value={formatPrice(appt.price - (appt.commissionAmount ?? 0))} />,
