@@ -1,14 +1,17 @@
 import QRCode from 'qrcode';
 import { useMemo, type ReactNode } from 'react';
-import { View, type ViewStyle } from 'react-native';
+import { Image, View, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { breakpoints, PHONE_WIDTH, useResponsive } from '@/lib/responsive';
 import { colors, radius, spacing, type } from '@/theme';
-import { Logo } from './logo';
 import { Text } from './ui';
 
 const QR_SIZE = 148;
+
+/** Emblema da marca ao lado do app (mesma proporção do arquivo: 560 x 581). */
+const EMBLEMA = require('../assets/logo-emblema.webp');
+const EMBLEMA_SIZE = { width: 260, height: Math.round((260 * 581) / 560) };
 
 /** A barra de rolagem do computador fica fina e discreta dentro da coluna. */
 const SCROLLBAR_CSS = '*{scrollbar-width:thin;scrollbar-color:rgba(120,120,128,0.4) transparent}';
@@ -56,7 +59,7 @@ export function DesktopFrame({ appName, children }: { appName: string; children:
       {isFramed && <style key="rolagem">{SCROLLBAR_CSS}</style>}
       {showSides && (
         <View key="marca" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxxl }}>
-          <Logo size="sm" />
+          <Image source={EMBLEMA} accessibilityLabel="Tesourinha Beauty" resizeMode="contain" style={EMBLEMA_SIZE} />
         </View>
       )}
       <View key="app" style={column}>

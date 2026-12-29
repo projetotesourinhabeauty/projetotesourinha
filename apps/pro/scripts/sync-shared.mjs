@@ -38,6 +38,7 @@ const shared = [
   'components/shop.tsx',
   'data/shop.ts',
   'data/imagery.ts',
+  'assets/logo-emblema.webp',
 ]
 
 if (!existsSync(mobile(''))) {
