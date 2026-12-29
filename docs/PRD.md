@@ -157,7 +157,7 @@ O lançamento depende de 14 requisitos P0: 3 prontos, 8 parciais e 3 por fazer. 
 | Pagamento | Extrato do parceiro: bruto, comissão, taxa, líquido e data do repasse | P0 · lançamento | Existe |
 | Pagamento | Reembolso e Garantia Tesourinha | P1 · após lançamento | Falta |
 | Fiscal | Nota fiscal de serviço sobre a comissão | P0 · lançamento | Falta |
-| Painel | Regras de comissão (global, vertical, cidade, categoria, parceiro), campanhas de taxa 0% por período e benefícios (boas-vindas e formados) | P0 · lançamento | Pronto |
+| Painel | Regras de comissão (global, vertical, cidade, categoria, parceiro), campanhas de taxa 0% por período e benefícios (boas-vindas e formados) | P0 · lançamento | Existe |
 | Painel | Auditoria de toda ação de admin | P0 · lançamento | Parcial |
 | Painel | Aprovação de profissional com documento, selfie e certificados | P0 · lançamento | Parcial |
 | Domicílio | Raio de atendimento, taxa de deslocamento e endereço do cliente | P0 · lançamento | Falta |
