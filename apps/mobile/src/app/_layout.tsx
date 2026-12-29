@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppProvider, useApp } from '@/store/app-store';
+import { DesktopFrame } from '@/components/desktop-frame';
 import { useAppFonts } from '@/lib/fonts';
 import { listenPushTaps } from '@/lib/notifications';
 import { colors } from '@/theme';
@@ -38,11 +39,13 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.black }}>
-      <SafeAreaProvider>
-        <AppProvider>
-          <RootStack />
-        </AppProvider>
-      </SafeAreaProvider>
+      <DesktopFrame appName="Tesourinha">
+        <SafeAreaProvider>
+          <AppProvider>
+            <RootStack />
+          </AppProvider>
+        </SafeAreaProvider>
+      </DesktopFrame>
     </GestureHandlerRootView>
   );
 }

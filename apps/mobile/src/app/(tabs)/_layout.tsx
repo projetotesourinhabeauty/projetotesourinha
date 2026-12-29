@@ -21,7 +21,7 @@ const TABS: { name: string; title: string; icon: IconName; iconActive: IconName 
 export default function TabsLayout() {
   const { user, bookings } = useApp();
   // Tablet e desktop: navegação vira uma barra lateral escura, como no painel admin.
-  const { isTablet: side, isDesktop } = useResponsive();
+  const { isTablet: side, isDesktop, isFramed } = useResponsive();
   const insets = useSafeAreaInsets();
   if (!user) return <Redirect href="/welcome" />;
   const upcoming = bookings.filter((b) => b.status === 'confirmado').length;
@@ -37,7 +37,7 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: side ? 11 : 10, lineHeight: 14, fontWeight: '600' },
         tabBarPosition: side ? 'left' : 'bottom',
         tabBarVariant: side ? 'material' : 'uikit',
-        tabBarLabelPosition: side ? (isDesktop ? 'beside-icon' : 'below-icon') : undefined,
+        tabBarLabelPosition: side ? (isDesktop ? 'beside-icon' : 'below-icon') : isFramed ? 'below-icon' : undefined,
         tabBarStyle: side
           ? { backgroundColor: colors.black, borderRightWidth: 0, width: isDesktop ? 232 : 96, minWidth: 0, paddingTop: 16 }
           : {
