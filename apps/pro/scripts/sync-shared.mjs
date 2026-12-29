@@ -13,6 +13,8 @@ const shared = [
   'lib/haptics.ts',
   'lib/confirm.ts',
   'lib/responsive.ts',
+  'lib/desktop.ts',
+  'lib/desktop.web.ts',
   'lib/supabase.ts',
   'lib/notifications.ts',
   'lib/account.ts',
@@ -26,6 +28,8 @@ const shared = [
   'components/ui.tsx',
   'components/screen.tsx',
   'components/logo.tsx',
+  'components/desktop-frame.tsx',
+  'components/desktop-frame.web.tsx',
   'components/calendar.tsx',
   'components/notices.tsx',
   'components/icon.tsx',
@@ -34,6 +38,7 @@ const shared = [
   'components/shop.tsx',
   'data/shop.ts',
   'data/imagery.ts',
+  'assets/logo-emblema.webp',
 ]
 
 if (!existsSync(mobile(''))) {
