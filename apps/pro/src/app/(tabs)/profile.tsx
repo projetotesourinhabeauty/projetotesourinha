@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Logo } from '@/components/logo';
+import { WideLogo } from '@/components/emblem';
 import { Avatar, Badge, ListGroup, ListRow, PressableScale, Text } from '@/components/ui';
 import { association } from '@/data/catalog';
 import { deleteMyAccount, openPrivacy, openTerms } from '@/lib/account';
@@ -32,7 +32,7 @@ export default function Profile() {
       <ScrollView showsVerticalScrollIndicator={false} style={{ backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
         <View style={{ backgroundColor: colors.black, paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.xl, paddingBottom: spacing.huge + spacing.xl }}>
           <View style={[centered(READING_MAX + 160), { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
-            <Logo size="sm" layout="inline" tagline={false} />
+            <WideLogo />
             <Badge label="PRO" tone="brand" />
           </View>
         </View>

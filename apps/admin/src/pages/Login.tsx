@@ -1,8 +1,9 @@
 import { ArrowRight } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
-import { Field, ScissorsMark } from '../components/ui'
+import { Field } from '../components/ui'
 import { useStore } from '../data/store'
+import logo from '../shared/logo-horizontal.webp'
 
 export default function Login({ onEntering }: { onEntering: (on: boolean) => void }) {
   const { signIn, remote } = useStore()
@@ -32,13 +33,7 @@ export default function Login({ onEntering }: { onEntering: (on: boolean) => voi
   return (
     <div className="login">
       <div className="login-art">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <ScissorsMark size={48} />
-          <div>
-            <div className="brand-name" style={{ fontSize: 22 }}>TESOURINHA</div>
-            <div className="brand-sub" style={{ fontSize: 12 }}>BEAUTY</div>
-          </div>
-        </div>
+        <img src={logo} alt="Tesourinha Beauty" width={260} height={77} />
         <h2>
           Beleza que <em>transforma</em> vidas.
         </h2>

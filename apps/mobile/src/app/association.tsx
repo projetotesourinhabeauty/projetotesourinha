@@ -2,7 +2,7 @@ import { Icon } from '@/components/icon';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { Logo } from '@/components/logo';
+import { WideLogo } from '@/components/emblem';
 import { Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Button, Card, IconTile, Text } from '@/components/ui';
 import { association } from '@/data/catalog';
@@ -13,7 +13,7 @@ export default function Association() {
     <Screen>
       <ScreenHeader title={association.name}>
         <View style={{ alignItems: 'center', paddingVertical: spacing.md }}>
-          <Logo size="sm" tagline={false} />
+          <WideLogo width={240} />
         </View>
       </ScreenHeader>
       <Sheet contentStyle={{ gap: spacing.xxl }}>
