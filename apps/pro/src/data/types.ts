@@ -30,6 +30,16 @@ export interface Review {
   date: string; // ISO
 }
 
+/** Onde o serviço acontece, escolhido pelo profissional. */
+export type ServicePlace = 'local' | 'domicilio' | 'ambos';
+
+/** Preço, duração e local próprios do profissional para um serviço do catálogo. */
+export interface ServiceOffer {
+  price?: number;
+  durationMin?: number;
+  place: ServicePlace;
+}
+
 export interface Professional {
   id: string;
   slug?: string;
@@ -50,6 +60,10 @@ export interface Professional {
   /** Horários por dia da semana (0 = domingo). Quando ausente, vale workingHours todos os dias. */
   hoursByWeekday?: Record<number, string[]>;
   reviews: Review[];
+  /** Condições próprias por id de serviço (só com servidor). */
+  offers?: Record<string, ServiceOffer>;
+  /** Atende a domicílio no momento. */
+  homeService?: boolean;
 }
 
 export type CourseLevel = 'Iniciante' | 'Intermediário' | 'Avançado';
@@ -122,7 +136,15 @@ export interface Booking {
   retainedAmount?: number;
   refundAmount?: number;
   refundStatus?: RefundStatus;
+  durationMin?: number;
+  /** Onde é o atendimento; no domicílio, travelFee já está dentro de price. */
+  place?: BookingPlace;
+  addressId?: string;
+  travelFee?: number;
+  homeArea?: string;
 }
+
+export type BookingPlace = 'local' | 'domicilio';
 
 export type PaymentMethod = 'local' | 'mercadopago';
 export type PaymentStatus = 'pendente' | 'aprovado' | 'recusado' | 'estornado';

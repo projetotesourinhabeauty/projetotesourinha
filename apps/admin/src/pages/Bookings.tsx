@@ -95,10 +95,13 @@ export default function Bookings() {
                       </div>
                     </div>
                   </td>
-                  <td>{svc?.name}</td>
+                  <td>
+                    {svc?.name}
+                    {b.homeArea && <div className="muted">A domicílio · {b.homeArea}</div>}
+                  </td>
                   <td className="muted">{pro?.name}</td>
                   <td><Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge></td>
-                  <td className="right">{money(b.price)}</td>
+                  <td className="right" title={b.travelFee ? `Inclui ${money(b.travelFee)} de deslocamento` : undefined}>{money(b.price)}</td>
                   <td className="right" title={b.commissionRule ?? 'Sem comissão (encaixe ou reserva anterior às regras)'}>
                     {b.commissionPercent == null ? (
                       <span className="muted">—</span>

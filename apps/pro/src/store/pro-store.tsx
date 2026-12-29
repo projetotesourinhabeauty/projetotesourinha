@@ -296,7 +296,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
       const day = state.week[weekdayOf(date)]!;
       const busy = state.appointments
         .filter((a) => a.date === date && (a.status === 'confirmado' || a.status === 'concluido'))
-        .map((a) => [toMin(a.time), toMin(a.time) + a.durationMin] as const);
+        .map((a) => [toMin(a.time) - (a.travelMin ?? 0), toMin(a.time) + a.durationMin + (a.travelMin ?? 0)] as const); // com o trajeto
       const isToday = date === todayKey();
       const out: string[] = [];
       for (let t = toMin(day.start); t + durationMin <= toMin(day.end); t += state.slotMinutes) {

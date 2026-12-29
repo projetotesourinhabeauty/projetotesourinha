@@ -87,6 +87,7 @@ export function AppointmentCard({ appt, overdue, highlight }: { appt: Appointmen
         <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
           <StatusBadge status={appt.status} overdue={overdue} />
           {appt.firstVisit && <Badge label="1ª VEZ" tone="dark" />}
+          {appt.atHome && <Badge label="A DOMICÍLIO" tone="dark" icon="home" />}
           {appt.source === 'encaixe' && <Badge label="ENCAIXE" tone="neutral" />}
         </View>
       </View>

@@ -119,8 +119,8 @@ export function BookingCard({ booking, onCancel, onPay, paying }: { booking: Boo
         </View>
         <View style={{ flex: 1, gap: 3 }}>
           <Text variant="headline">{service.name}</Text>
-          <Text variant="footnote" color={colors.textSecondary}>com {pro.name} · {formatDuration(service.durationMin)}</Text>
-          <Text variant="footnote" color={colors.textSecondary} style={{ textTransform: 'capitalize' }}>{weekday} · {pro.neighborhood}</Text>
+          <Text variant="footnote" color={colors.textSecondary}>com {pro.name} · {formatDuration(booking.durationMin ?? service.durationMin)}</Text>
+          <Text variant="footnote" color={colors.textSecondary} style={{ textTransform: 'capitalize' }}>{weekday} · {booking.place === 'domicilio' ? `Na sua casa, ${booking.homeArea}` : pro.neighborhood}</Text>
           <View style={{ marginTop: 4, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {cancelled ? <Badge label={booking.noShow ? 'FALTA' : 'CANCELADO'} tone="danger" /> : booking.status === 'concluido' ? <Badge label="CONCLUÍDO" tone="neutral" /> : <Badge label="CONFIRMADO" tone="success" icon="checkmark" />}
             {pay && <Badge label={pay.label} tone={pay.tone} />}

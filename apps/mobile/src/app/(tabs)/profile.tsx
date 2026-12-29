@@ -14,7 +14,7 @@ import { centered, READING_MAX } from '@/lib/responsive';
 
 export default function Profile() {
   const insets = useSafeAreaInsets();
-  const { user, bookings, favorites, enrollments, applications, resume, signOut } = useApp();
+  const { user, bookings, favorites, enrollments, applications, resume, signOut, remote } = useApp();
   const upcoming = bookings.filter((b) => b.status === 'confirmado').length;
 
   return (
@@ -58,6 +58,7 @@ export default function Profile() {
             <ListRow icon="sparkles" title="Tesourinhas" subtitle="Pontos, nível e cupons de desconto" onPress={() => router.push('/points')} />
             <ListRow icon="bag-handle-outline" title="Pedidos da loja" onPress={() => router.push('/orders')} />
             <ListRow icon="person-outline" title="Meus dados" onPress={() => router.push('/account')} />
+            {remote && <ListRow icon="location-outline" title="Meus endereços" subtitle="Para atendimento a domicílio" onPress={() => router.push('/addresses')} />}
           </ListGroup>
 
           <ListGroup title="Carreira">

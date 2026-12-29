@@ -15,7 +15,7 @@ export async function loadRemoteCatalog(): Promise<{ ok: boolean; error?: string
       supabase.from('categories').select('*').order('sort_order'),
       supabase.from('services').select('*').eq('active', true),
       supabase.from('professionals').select('*').eq('status', 'aprovado').eq('active', true),
-      supabase.from('professional_services').select('professional_id, service_id'),
+      supabase.from('professional_services').select('*'),
       supabase.from('working_hours').select('*'),
       supabase.from('reviews').select('*'),
       supabase.from('courses').select('*').eq('published', true).order('start_date'),
@@ -36,6 +36,7 @@ export async function loadRemoteCatalog(): Promise<{ ok: boolean; error?: string
       ...[...(pro.data ?? [])].sort((a, b) => Number(b.rating) - Number(a.rating) || b.reviews_count - a.reviews_count).map((p) =>
         toProfessional(p, {
           serviceIds: (ps.data ?? []).filter((x) => x.professional_id === p.id).map((x) => x.service_id),
+          offers: (ps.data ?? []).filter((x) => x.professional_id === p.id),
           hours: (wh.data ?? []).filter((h) => h.professional_id === p.id),
           reviews: (rev.data ?? []).filter((r) => r.professional_id === p.id),
         }),

@@ -829,6 +829,109 @@ check('visitante não vê aulas', !r.ok || r.rows.length === 0, r.error);
 r = await asAnon(`select taken from public.course_enrollment_counts where course_id = '${course.id}'`);
 check('visitante vê quantas vagas foram ocupadas', r.ok && r.rows.length === 1 && r.rows[0].taken >= 1, JSON.stringify(r.rows ?? r.error));
 
+// 20. Atendimento a domicílio (0026)
+await db.exec(`${su} delete from public.time_off where professional_id = '${ANA}';`);
+const cepSave = (cep, street, lat, lng) => `select public.cep_save('${cep}', '${street}', 'Centro', 'São Paulo', 'SP', ${lat}, ${lng})`;
+r = await asService(cepSave('01001000', 'Praça da Sé', -23.55, -46.634));
+await asService(cepSave('01310100', 'Avenida Paulista', -23.5614, -46.6559)); // ~2,6 km em linha reta
+await asService(cepSave('13010000', 'Rua em Campinas', -22.9056, -47.0608)); // ~84 km
+check('servidor guarda a posição do CEP', r.ok, r.error);
+r = await as(C, cepSave('01001999', 'Falsa', -23.55, -46.634));
+check('cliente não inventa a posição de um CEP', !r.ok, r.error);
+
+const saveHome = (on, fee = "'km', 3") => `select public.save_home_service(${on}, '01001-000', 10, ${fee}, 30)`;
+r = await as(C, saveHome(true));
+check('cliente não configura domicílio', !r.ok, r.error);
+r = await as(P, saveHome(true, `'fixa', 500`));
+check('taxa de deslocamento tem limite', !r.ok && /200/.test(r.error), r.error);
+r = await as(P, saveHome(true));
+check('profissional liga o domicílio', r.ok, r.error);
+r = await as(C, `select * from public.home_service_settings`);
+check('cliente não vê o ponto de partida do profissional', r.ok && r.rows.length === 0, r.error);
+r = await as(P, `update public.home_service_settings set fee = 9999`);
+check('configuração de domicílio só muda pela função', !r.ok, r.error);
+
+const addr = (uid, cep) => as(uid, `select public.save_my_address('Casa', '${cep}', 'Rua digitada', '100', 'ap 12', null, null) id`);
+const near = (await addr(C, '01310-100')).rows?.[0]?.id;
+const far = (await addr(C, '13010000')).rows?.[0]?.id;
+r = await as(C, `select street, city from public.client_addresses where id = '${near}'`);
+check('rua vem do CEP, não do que foi digitado', r.rows?.[0]?.street === 'Avenida Paulista', JSON.stringify(r.rows ?? r.error));
+r = await addr(C, '99999999');
+check('endereço exige CEP consultado', !r.ok, r.error);
+r = await as(C2, `select * from public.client_addresses`);
+check('cliente não vê endereço de outra pessoa', r.ok && r.rows.length === 0, r.error);
+r = await as(P, `select * from public.client_addresses`);
+check('profissional não lê os endereços dos clientes', r.ok && r.rows.length === 0, r.error);
+r = await as(C, `update public.client_addresses set lat = -23.55 where id = '${near}'`);
+check('cliente não altera a posição do endereço', !r.ok, r.error);
+
+r = await as(C, `select * from public.home_service_quote('${ANA}', '${near}')`);
+check('orçamento: 3 km a R$ 3 por km', r.ok && r.rows[0]?.available === true && r.rows[0].distance_km === 3 && Number(r.rows[0].fee) === 9, JSON.stringify(r.rows ?? r.error));
+r = await as(C, `select * from public.home_service_quote('${ANA}', '${far}')`);
+check('orçamento avisa endereço fora do raio', r.ok && r.rows[0]?.available === false, JSON.stringify(r.rows ?? r.error));
+r = await as(C2, `select * from public.home_service_quote('${ANA}', '${near}')`);
+check('orçamento não aceita endereço de outra pessoa', r.ok && r.rows.length === 0, r.error);
+
+const homeAt = (h) => `date_trunc('day', now()) + interval '40 days ${h} hours'`;
+const homeBook = (uid, h, address, extra = '', vals = '') => as(uid, `insert into public.bookings (user_id, professional_id, service_id, starts_at, place, address_id${extra})
+  values ('${uid}', '${ANA}', '${CORTE}', ${homeAt(h)}, 'domicilio', ${address ? `'${address}'` : 'null'}${vals}) returning *`);
+r = await homeBook(C, 12, near);
+check('serviço só no local recusa domicílio', !r.ok && /não é feito a domicílio/.test(r.error), r.error);
+await as(P, `update public.professional_services set place = 'ambos' where professional_id = '${ANA}' and service_id = '${CORTE}'`);
+r = await homeBook(C, 12, far);
+check('endereço fora do raio é recusado', !r.ok && /fora da área/.test(r.error), r.error);
+r = await homeBook(C2, 12, near);
+check('reserva não usa endereço de outra pessoa', !r.ok && /Escolha o endereço/.test(r.error), r.error);
+const base = Number((await db.query(`select coalesce(ps.price, s.price_from) p from public.services s join public.professional_services ps on ps.service_id = s.id and ps.professional_id = '${ANA}' where s.id = '${CORTE}'`)).rows[0].p);
+r = await homeBook(C, 12, near, ', travel_fee, travel_min, distance_km', ', 0, 0, 1');
+const hb = r.rows?.[0];
+check('taxa, trajeto e preço são do servidor', r.ok && Number(hb.travel_fee) === 9 && Number(hb.price) === base + 9 && hb.travel_min === 30 && hb.distance_km === 3 && hb.home_area === 'Centro, São Paulo', r.error ?? JSON.stringify({ fee: hb?.travel_fee, price: hb?.price, base }));
+await db.exec(su);
+const homeNote = (await db.query(`select body from public.notifications where user_id = '${P}' and kind = 'novo_agendamento' and link = '/appointment/${hb?.id}'`)).rows[0]?.body;
+check('aviso diz que é a domicílio, sem o endereço', /a domicílio/.test(homeNote ?? '') && !/Paulista/.test(homeNote), homeNote);
+
+const localAt = (h) => as(C, `insert into public.bookings (user_id, professional_id, service_id, starts_at) values ('${C}', '${ANA}', '${CORTE}', ${homeAt(h)}) returning id, place, travel_fee`);
+r = await localAt(13);
+check('trajeto de volta bloqueia a agenda', !r.ok && /reservado/.test(r.error), r.error);
+r = await localAt(11);
+check('trajeto de ida bloqueia a agenda', !r.ok && /reservado/.test(r.error), r.error);
+r = await localAt(13.5);
+check('depois do trajeto o horário está livre', r.ok && r.rows[0].place === 'local' && r.rows[0].travel_fee === null, r.error);
+r = await asAnon(`select duration_min from public.professional_busy_slots where professional_id = '${ANA}' and starts_at = ${homeAt(11.5)}`);
+check('agenda pública mostra o trajeto como ocupado', r.ok && r.rows[0]?.duration_min === 120, JSON.stringify(r.rows ?? r.error));
+
+const readAddr = (uid) => as(uid, `select street, number from public.booking_addresses where booking_id = '${hb?.id}'`);
+const payState = (method, status) => db.exec(`${su} update public.bookings set payment_method = '${method}', payment_status = '${status}' where id = '${hb?.id}';`);
+await payState('mercadopago', 'pendente');
+r = await readAddr(P);
+check('sem pagamento, profissional ainda não vê o endereço', r.ok && r.rows.length === 0, JSON.stringify(r.rows ?? r.error));
+await payState('mercadopago', 'aprovado');
+r = await readAddr(P);
+check('com a reserva paga, profissional vê o endereço', r.ok && r.rows[0]?.number === '100', JSON.stringify(r.rows ?? r.error));
+r = await readAddr(C2);
+check('outra pessoa não vê o endereço do atendimento', r.ok && r.rows.length === 0, JSON.stringify(r.rows ?? r.error));
+await payState('local', 'pendente');
+r = await as(P, `update public.bookings set travel_fee = 0, place = 'local' where id = '${hb?.id}'`);
+check('profissional não muda o local nem a taxa', !r.ok, r.error);
+r = await as(C, `delete from public.client_addresses where id = '${near}'`);
+r = await readAddr(C);
+check('apagar o endereço salvo não some com o da reserva', r.ok && r.rows.length === 1, r.error);
+r = await as(C, `update public.bookings set status = 'cancelado' where id = '${hb?.id}' returning status`);
+check('cliente cancela atendimento a domicílio', r.ok && r.rows[0]?.status === 'cancelado', r.error);
+r = await readAddr(P);
+check('cancelado, profissional deixa de ver o endereço', r.ok && r.rows.length === 0, JSON.stringify(r.rows ?? r.error));
+await as(P, `update public.professional_services set place = 'domicilio' where professional_id = '${ANA}' and service_id = '${CORTE}'`);
+r = await localAt(18);
+check('serviço só a domicílio recusa atendimento no local', !r.ok && /só a domicílio/.test(r.error), r.error);
+await as(P, saveHome(false));
+const near2 = (await addr(C, '01310100')).rows?.[0]?.id;
+r = await homeBook(C, 18, near2);
+check('domicílio desligado recusa novas reservas', !r.ok && /não está atendendo/.test(r.error), r.error);
+await as(P, `update public.professional_services set place = 'local' where professional_id = '${ANA}' and service_id = '${CORTE}'`);
+r = await as(P, `select public.delete_my_account()`);
+const leftover = (await db.query(`select count(*)::int n from public.home_service_settings where professional_id = '${ANA}'`)).rows[0].n;
+check('excluir a conta apaga o ponto de partida', r.ok && leftover === 0, r.error);
+
 const failed = results.filter((x) => !x.pass).length;
 console.log(`\n${results.length - failed}/${results.length} verificações passaram`);
 process.exit(failed ? 2 : 0);

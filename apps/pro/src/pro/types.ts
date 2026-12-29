@@ -1,4 +1,4 @@
-import type { CategoryId, Review } from '@/data/types';
+import type { CategoryId, Review, ServicePlace } from '@/data/types';
 
 /** Tipos exclusivos do app do profissional (Tesourinha Pro). */
 
@@ -34,6 +34,15 @@ export interface Appointment {
   retainedAmount?: number;
   refundAmount?: number;
   refundStatus?: 'pendente' | 'feito' | 'falhou';
+  /** Atendimento a domicílio: o deslocamento já está dentro de price. */
+  atHome?: boolean;
+  travelFee?: number;
+  travelMin?: number;
+  distanceKm?: number;
+  /** Bairro e cidade, visíveis desde a reserva. */
+  homeArea?: string;
+  /** Endereço completo: só com a reserva garantida e até 2 dias depois do atendimento. */
+  address?: { street: string; number: string; complement?: string; neighborhood: string; city: string; state: string; cep: string; reference?: string };
 }
 
 /** Serviço do catálogo que o profissional oferece, com preço e duração próprios. */
@@ -41,6 +50,7 @@ export interface OfferedService {
   serviceId: string;
   price: number;
   durationMin: number;
+  place?: ServicePlace;
 }
 
 /** Expediente de um dia da semana (0 = domingo). */

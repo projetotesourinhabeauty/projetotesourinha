@@ -75,6 +75,7 @@ export default function Profile() {
             <ListRow icon="eye-outline" title="Ver meu perfil público" subtitle="Como os clientes te veem no app" onPress={() => router.push('/preview')} />
             <ListRow icon="time-outline" title="Horários e folgas" subtitle={days || 'Nenhum dia de atendimento'} value={timeOff.length ? `${timeOff.length} bloqueio${timeOff.length > 1 ? 's' : ''}` : undefined} onPress={() => router.push('/hours')} />
             <ListRow icon="cut-outline" title="Serviços e preços" value={String(services.length)} onPress={() => router.push('/(tabs)/services')} />
+            <ListRow icon="home-outline" title="Atendimento a domicílio" subtitle="Raio, taxa de deslocamento e trajeto" onPress={() => router.push('/home-service')} />
             <ListRow icon="star-outline" title="Avaliações" value={String(reviews.length)} onPress={() => router.push('/reviews')} />
             <ListRow
               icon="wallet-outline"

@@ -32,12 +32,13 @@
 <ul>
   <li><strong>Cadastro:</strong> nome, e-mail, celular e senha (a senha é guardada de forma criptografada; nós não temos acesso a ela).</li>
   <li><strong>Agendamentos:</strong> serviço, profissional, data, horário, valor e status do atendimento.</li>
+  <li><strong>Atendimento a domicílio:</strong> os endereços que você cadastrar para ser atendido. Do profissional, o CEP do ponto de partida, o raio e a taxa de deslocamento.</li>
   <li><strong>Cursos e vagas:</strong> inscrições em cursos, currículo e candidaturas que você enviar.</li>
   <li><strong>Profissionais:</strong> dados do perfil público (nome, foto, especialidades, bairro, apresentação, serviços, preços e horários) e celular para contato.</li>
   <li><strong>Aparelho:</strong> identificador para envio de notificações (push), se você permitir.</li>
   <li><strong>Avaliações</strong> que você publicar sobre um atendimento.</li>
 </ul>
-<p>Não coletamos dados de cartão de crédito nem sua localização precisa.</p>
+<p>Não coletamos dados de cartão de crédito nem a localização do seu aparelho. No atendimento a domicílio, a distância é calculada pelo CEP.</p>
 
 <h2>2. Para que usamos</h2>
 <ul>
@@ -52,7 +53,8 @@
 
 <h2>3. Com quem compartilhamos</h2>
 <ul>
-  <li><strong>Profissional do agendamento:</strong> vê seu nome, celular e o serviço marcado, para realizar o atendimento.</li>
+  <li><strong>Profissional do agendamento:</strong> vê seu nome, celular e o serviço marcado, para realizar o atendimento. No atendimento a domicílio, vê o bairro na reserva e o endereço completo só depois que ela estiver garantida, até 2 dias após o horário marcado.</li>
+  <li><strong>Consulta de CEP:</strong> enviamos somente o número do CEP a um serviço de busca (AwesomeAPI), sem nome, número da casa ou qualquer outro dado seu.</li>
   <li><strong>Associação Tesourinha:</strong> equipe que administra cursos, vagas e o cadastro dos profissionais.</li>
   <li><strong>Fornecedores de tecnologia:</strong> hospedagem e banco de dados (Supabase e Vercel) e envio de notificações (Expo, Apple e Google), apenas para operar o serviço.</li>
 </ul>

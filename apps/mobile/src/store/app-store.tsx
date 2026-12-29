@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { loadRemoteCatalog } from '@/data/remote-catalog';
-import { fromResume, toBooking, toProfile, toResume, toStartsAt } from '@/data/mappers';
+import { fromResume, toBooking, toBusyRange, toProfile, toResume, toStartsAt, type BusyRange } from '@/data/mappers';
 import type { Booking, Resume, UserProfile } from '@/data/types';
 import { registerForPush } from '@/lib/notifications';
 import { friendlyError, isRemote, supabase } from '@/lib/supabase';
@@ -32,8 +32,8 @@ const empty: UserData = { user: null, favorites: [], bookings: [], enrollments: 
 const STORAGE_KEY = 'tesourinha:v1';
 
 export interface Availability {
-  /** Horários (HH:mm) já ocupados no dia. */
-  busy: Set<string>;
+  /** Intervalos já ocupados no dia, incluindo trajetos a domicílio. */
+  busy: BusyRange[];
   /** O profissional marcou folga neste dia. */
   dayOff: boolean;
 }
@@ -215,6 +215,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           service_id: b.serviceId,
           starts_at: toStartsAt(b.date, b.time),
           notes: b.notes ?? null,
+          place: b.place ?? 'local',
+          address_id: b.place === 'domicilio' ? b.addressId : null,
           payment_method: b.paymentMethod ?? 'local',
           payment_plan: b.paymentMethod === 'mercadopago' ? b.paymentPlan ?? 'total' : null,
         })
@@ -252,18 +254,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const getAvailability = useCallback<AppStore['getAvailability']>(async (professionalId, day) => {
-    const busy = new Set<string>();
+    const busy: BusyRange[] = [];
     let dayOff = false;
     if (supabase) {
-      const from = toStartsAt(day, '00:00');
+      // Começa na véspera: um atendimento pode passar da meia-noite.
+      const from = new Date(new Date(toStartsAt(day, '00:00')).getTime() - 24 * 3600_000).toISOString();
       const to = toStartsAt(day, '23:59');
       const [slots, off] = await Promise.all([
         supabase.from('professional_busy_slots').select('starts_at, duration_min').eq('professional_id', professionalId).gte('starts_at', from).lte('starts_at', to),
         supabase.from('professional_days_off').select('day').eq('professional_id', professionalId).eq('day', day),
       ]);
       for (const r of slots.data ?? []) {
-        const t = toBooking({ starts_at: r.starts_at, id: '', professional_id: '', service_id: '', created_at: '', status: 'confirmado' });
-        busy.add(t.time);
+        busy.push(toBusyRange(r.starts_at, r.duration_min, day));
       }
       dayOff = (off.data ?? []).length > 0;
     }
