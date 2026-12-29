@@ -44,12 +44,17 @@ cd apps/admin && npm run lint           # oxlint
 cd apps/mobile     && npm run test:mappers
 cd supabase/tests  && npm install && npm test   # aplica todas as migrações e roda os testes de segurança
 
+# Edge Functions (tipos; precisa do Deno ou npx deno@2)
+npx deno@2 check --node-modules-dir=none supabase/functions/*/index.ts
+
 # Site completo, como na Vercel
 node scripts/build-vercel.mjs           # saída em dist/
 ```
 
 - `npx expo lint` em `apps/mobile` instala ESLint, altera `package.json` e `package-lock.json` e cria `eslint.config.js`. Se não for a intenção, desfaça antes do commit.
 - Em `apps/mobile` e `apps/pro`, siga o `AGENTS.md` de cada app: consulte a documentação da versão do Expo e use `npx expo install` para adicionar pacotes.
+
+- O GitHub roda tudo isso a cada PR (`.github/workflows/testes.yml`), sem acesso ao banco de produção.
 
 ## Banco de dados (Supabase)
 
@@ -66,6 +71,8 @@ node scripts/build-vercel.mjs           # saída em dist/
 - Funções `security definer` sempre com `set search_path = public` e `revoke execute ... from public, anon` quando não forem públicas.
 - A chave `service_role` nunca vai para apps, painel ou site; só para Edge Functions.
 - Arquivos privados saem por link assinado. O bucket `materiais` é privado desde a 0017: use `materialUrl` (`apps/mobile/src/lib/materials.ts`) e `materialLink` (`apps/admin/src/data/academic.ts`).
+- `enviar-push` e `mp-devolver` só atendem chamadas do banco: use `private.call_function`, que manda o segredo `x-tesourinha-secret`.
+- Views em `public` sempre com `security_invoker = true`. Dado mínimo que precise atravessar o RLS sai de função no schema `leitura`.
 - Segredos nunca vão para o repositório. As credenciais do Mercado Pago (Access Token, Client Secret) são gravadas pelo admin no painel (tela Pagamentos) e ficam no Vault do Supabase; só funções `service_role` as leem, e a API nunca devolve o valor. Tokens dos profissionais (OAuth) também ficam no Vault. `SITE_URL` e, como reserva, `MP_ACCESS_TOKEN` ficam nos segredos das Edge Functions.
 
 ## Variáveis de ambiente

@@ -28,6 +28,13 @@ export function asCaller(req: Request) {
   });
 }
 
+/** A chamada veio do nosso banco? Confere o segredo que ele põe no cabeçalho (migração 0025). */
+export async function fromDatabase(req: Request): Promise<boolean> {
+  const { data, error } = await service.rpc('check_function_secret', { p_secret: req.headers.get('x-tesourinha-secret') ?? '' });
+  if (error) console.error('check_function_secret', error.message);
+  return data === true;
+}
+
 const first = <T>(data: unknown): T | null => (Array.isArray(data) ? (data[0] as T) ?? null : (data as T) ?? null);
 
 export interface Platform {

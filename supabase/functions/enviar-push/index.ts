@@ -1,6 +1,7 @@
 // Edge Function "enviar-push": envia um aviso (tabela notifications) como push
 // para os celulares do usuário, via Expo Push Service.
 // É chamada pelo gatilho notifications_push (migração 0009) com { id }.
+// Exige o segredo do cabeçalho x-tesourinha-secret, que só o banco conhece (migração 0025).
 // Só envia avisos ainda não enviados (pushed_at nulo), então chamadas repetidas não duplicam.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -10,6 +11,9 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('method not allowed', { status: 405 });
+  const { data: allowed, error: denied } = await sb.rpc('check_function_secret', { p_secret: req.headers.get('x-tesourinha-secret') ?? '' });
+  if (denied) console.error('check_function_secret', denied.message);
+  if (allowed !== true) return new Response('não autorizado', { status: 401 });
   let id: string | undefined;
   try {
     id = (await req.json())?.id;
