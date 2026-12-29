@@ -10,7 +10,14 @@ import { isRemote, supabase } from './supabase'
 /* Tipos do painel                                                     */
 /* ------------------------------------------------------------------ */
 
-export type AdminProfessional = Professional & { active: boolean }
+export type AdminProfessional = Professional & {
+  active: boolean
+  city?: string
+  state?: string
+  /** Declarou no cadastro que fez curso; o selo só entra quando a equipe confirma. */
+  alumniClaimed?: boolean
+  approvedAt?: string
+}
 export type AdminService = Service & { active: boolean }
 export type AdminCourse = Course & { published: boolean }
 export type AdminJob = Job & { open: boolean }

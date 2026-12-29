@@ -12,6 +12,7 @@ import type { CategoryId } from '@/data/types';
 import { openPrivacy, openTerms } from '@/lib/account';
 import { haptic } from '@/lib/haptics';
 import { passwordProblem, passwordRules } from '@/lib/password';
+import { UFS } from '@/pro/places';
 import { usePro } from '@/store/pro-store';
 import { colors, radius, spacing } from '@/theme';
 import { centered, READING_MAX } from '@/lib/responsive';
@@ -31,6 +32,8 @@ export default function Auth() {
   const [confirm, setConfirm] = useState('');
   const [role, setRole] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
+  const [city, setCity] = useState('');
+  const [uf, setUf] = useState('SP');
   const [years, setYears] = useState('');
   const [alumni, setAlumni] = useState(false);
   const [cats, setCats] = useState<CategoryId[]>([]);
@@ -54,6 +57,8 @@ export default function Auth() {
       if (problem) return fail(problem);
       if (phone.replace(/\D/g, '').length < 10) return fail('Informe um celular com DDD para os clientes falarem com você.');
       if (role.trim().length < 3) return fail('Conte qual é a sua especialidade (ex.: Cabeleireira).');
+      if (city.trim().length < 2) return fail('Informe a cidade onde você atende.');
+      if (!UFS.includes(uf)) return fail('Informe o estado com a sigla (ex.: SP).');
       if (!cats.length) return fail('Escolha ao menos uma área de atendimento.');
     }
     setError('');
@@ -64,7 +69,9 @@ export default function Auth() {
       phone,
       role: role.trim(),
       bio: '',
-      neighborhood: neighborhood.trim() || 'São Paulo, SP',
+      neighborhood: neighborhood.trim(),
+      city: city.trim(),
+      state: uf,
       yearsExperience: Number(years.replace(/\D/g, '')) || 0,
       tesourinhaAlumni: alumni,
       categoryIds: cats,
@@ -145,6 +152,14 @@ export default function Auth() {
               </View>
               <View style={{ flexDirection: 'row', gap: spacing.md }}>
                 <View style={{ flex: 2 }}>
+                  <Field label="Cidade" icon="location-outline" placeholder="Ex.: São Paulo" value={city} onChangeText={setCity} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Field label="Estado" placeholder="SP" value={uf} onChangeText={(v) => setUf(v.toUpperCase())} autoCapitalize="characters" maxLength={2} />
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', gap: spacing.md }}>
+                <View style={{ flex: 2 }}>
                   <Field label="Bairro" icon="location-outline" placeholder="Ex.: Santo Amaro" value={neighborhood} onChangeText={setNeighborhood} />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -155,7 +170,7 @@ export default function Auth() {
                 <Icon name="school" size={22} color={colors.brand} />
                 <View style={{ flex: 1 }}>
                   <Text variant="subhead" weight="600">Fiz curso na Associação Tesourinha</Text>
-                  <Text variant="caption" color={colors.textSecondary}>Seu perfil ganha o selo de formado(a).</Text>
+                  <Text variant="caption" color={colors.textSecondary}>A equipe confere e seu perfil ganha o selo de formado(a).</Text>
                 </View>
                 <Toggle value={alumni} onChange={setAlumni} label="Fiz curso na Associação Tesourinha" />
               </View>

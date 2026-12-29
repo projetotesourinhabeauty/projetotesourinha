@@ -53,10 +53,11 @@ A comissão só é cobrada se o pagamento passar pelo app. Sem isso, cliente e p
 
 1. Acordo com o parceiro (um profissional ou estabelecimento específico)
 2. Categoria (ex.: coloração, estética facial, banho e tosa)
-3. Vertical (Beleza, Pet Show, Privé)
-4. Padrão global
+3. Cidade
+4. Vertical (Beleza, Pet Show, Privé)
+5. Padrão global
 
-Campanhas com prazo se sobrepõem a qualquer nível, inclusive com taxa 0%: dias de incentivo, período de boas-vindas, comissão menor para formados Tesourinha, campanhas por cidade.
+Campanhas com prazo se sobrepõem a qualquer nível, inclusive com taxa 0%: dias de incentivo e campanhas por cidade. Benefícios (boas-vindas e formados Tesourinha) são automáticos e só valem quando deixam a comissão menor; nunca encarecem.
 
 Se duas campanhas valem ao mesmo tempo, vence a mais específica; no mesmo nível, a de menor taxa. Entre regras fixas do mesmo nível, vale a que começou por último, o que permite agendar um aumento com aviso prévio. A data que conta é a da reserva. Encaixes lançados pelo profissional são pagos por fora e não têm comissão.
 
@@ -73,7 +74,7 @@ Se duas campanhas valem ao mesmo tempo, vence a mais específica; no mesmo níve
 
 - **Comissão em todos os serviços.** Todo atendimento pago pelo app gera comissão; é a receita que sustenta a plataforma.
 - **Campanhas de taxa 0%.** O admin agenda períodos sem comissão (um dia, uma semana, datas comemorativas) e escolhe o alcance: toda a plataforma, uma vertical, categoria, cidade ou parceiro. Cada campanha tem início e fim, é anunciada aos parceiros com antecedência e fica no histórico de auditoria; o agendamento grava 0% e o nome da campanha.
-- **Boas-vindas sem comissão.** Prazo configurável no painel para parceiros novos, como uma campanha automática.
+- **Boas-vindas sem comissão.** Prazo configurável no painel para parceiros novos, contado da aprovação de cada um, com lembrete 7 dias antes de acabar.
 - **Desconto por mérito.** Comissão menor para formados Tesourinha e para quem mantém nota alta e poucas faltas.
 - **Ferramentas grátis.** Agenda, lembretes, vitrine e link próprio de agendamento, sem mensalidade.
 - **Dinheiro rápido.** Repasse por Pix e antecipação opcional.
@@ -156,7 +157,7 @@ O lançamento depende de 14 requisitos P0: 3 prontos, 8 parciais e 3 por fazer. 
 | Pagamento | Extrato do parceiro: bruto, comissão, taxa, líquido e data do repasse | P0 · lançamento | Existe |
 | Pagamento | Reembolso e Garantia Tesourinha | P1 · após lançamento | Falta |
 | Fiscal | Nota fiscal de serviço sobre a comissão | P0 · lançamento | Falta |
-| Painel | Regras de comissão (global, vertical, categoria, parceiro) e campanhas de taxa 0% por período | P0 · lançamento | Parcial |
+| Painel | Regras de comissão (global, vertical, cidade, categoria, parceiro), campanhas de taxa 0% por período e benefícios (boas-vindas e formados) | P0 · lançamento | Pronto |
 | Painel | Auditoria de toda ação de admin | P0 · lançamento | Parcial |
 | Painel | Aprovação de profissional com documento, selfie e certificados | P0 · lançamento | Parcial |
 | Domicílio | Raio de atendimento, taxa de deslocamento e endereço do cliente | P0 · lançamento | Falta |
@@ -324,7 +325,7 @@ Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas c
 
 **Vercel** (projeto `projetotesourinha`). Site estático em `tesourinhabeauty1.vercel.app`, sem domínio próprio, ligado ao Supabase de São Paulo desde 28/12/2026. Última publicação: PR #3, em 28/12/2026.
 
-**Fase 1 em andamento.** Regras de comissão, campanhas com prazo e histórico de alterações estão prontos no banco e no painel (tela Comissões), e o app Pro mostra a comissão e o valor líquido de cada atendimento. O pagamento de serviços pelo app também está construído: o admin grava as credenciais do Mercado Pago na tela Pagamentos (guardadas criptografadas no cofre do banco, sem leitura de volta), cada profissional conecta a própria conta no app Pro e o cliente paga com Pix ou cartão na reserva, com a comissão separada pelo Mercado Pago (migração 0020, aplicada). Sinal, cancelamento e falta foram construídos na migração 0021: o admin define o sinal mínimo e máximo, o prazo de cancelamento grátis (24 h) e o tempo para pagar; cada profissional escolhe sem sinal, sinal ou valor total; cancelamento tardio ou falta deixa o sinal com o profissional e devolve o resto sozinho pelo Mercado Pago. O extrato do parceiro (migração 0022) mostra, por atendimento, bruto, comissão, taxa do Pix ou cartão, líquido e data do repasse, com os números informados pelo Mercado Pago; está no app Pro (Ganhos › Extrato) e no painel (tela Repasses, com planilha). O aviso antecipado (migração 0023) compara a taxa de cada serviço de cada parceiro antes e depois de toda mudança nas regras e avisa quem for afetado no app Pro, com push: de quanto para quanto e a partir de quando. Antes de salvar, o painel mostra quem será avisado e alerta quando um aumento não respeita o prazo de 30 dias; aumentos ganham um lembrete 7 dias antes, e o app Pro tem a tela Comissão com a taxa de cada serviço e as próximas mudanças. Falta o teste com dinheiro real, incluindo como o Mercado Pago trata a comissão numa devolução parcial.
+**Fase 1 em andamento.** Regras de comissão, campanhas com prazo e histórico de alterações estão prontos no banco e no painel (tela Comissões), e o app Pro mostra a comissão e o valor líquido de cada atendimento. O pagamento de serviços pelo app também está construído: o admin grava as credenciais do Mercado Pago na tela Pagamentos (guardadas criptografadas no cofre do banco, sem leitura de volta), cada profissional conecta a própria conta no app Pro e o cliente paga com Pix ou cartão na reserva, com a comissão separada pelo Mercado Pago (migração 0020, aplicada). Sinal, cancelamento e falta foram construídos na migração 0021: o admin define o sinal mínimo e máximo, o prazo de cancelamento grátis (24 h) e o tempo para pagar; cada profissional escolhe sem sinal, sinal ou valor total; cancelamento tardio ou falta deixa o sinal com o profissional e devolve o resto sozinho pelo Mercado Pago. O extrato do parceiro (migração 0022) mostra, por atendimento, bruto, comissão, taxa do Pix ou cartão, líquido e data do repasse, com os números informados pelo Mercado Pago; está no app Pro (Ganhos › Extrato) e no painel (tela Repasses, com planilha). O aviso antecipado (migração 0023) compara a taxa de cada serviço de cada parceiro antes e depois de toda mudança nas regras e avisa quem for afetado no app Pro, com push: de quanto para quanto e a partir de quando. Antes de salvar, o painel mostra quem será avisado e alerta quando um aumento não respeita o prazo de 30 dias; aumentos ganham um lembrete 7 dias antes, e o app Pro tem a tela Comissão com a taxa de cada serviço e as próximas mudanças. A migração 0024 completa as regras: campanhas por cidade, desconto para formados e boas-vindas para parceiros novos, criados pelo admin em Comissões › Benefícios. Como cidade e selo passam a mexer na taxa, o selo declarado no cadastro só entra depois que a equipe confirma, e a cidade só muda pelo painel depois da aprovação. O teste de pagamento foi adiado para antes do lançamento (decisão de 28/12/2026), incluindo como o Mercado Pago trata a comissão numa devolução parcial.
 
 **O que já está bem feito.** RLS em todas as tabelas; papel do usuário e campos do profissional travados por gatilho; o webhook do Mercado Pago confere o pagamento direto na API; exclusão de conta, política de privacidade e termos publicados; PWA e build das lojas (EAS) configurados.
 
@@ -372,7 +373,8 @@ Cada fase só começa quando o portão anterior está cumprido; o portão de lan
 - [ ] Sentry e métricas de uso nos apps e no painel
 - [ ] CI com typecheck, lint e testes do banco
 - [ ] Pagamento de serviços com divisão automática, testado com dinheiro real
-- [ ] Regras de comissão e auditoria no painel
+- [ ] Teste de pagamento com credenciais TEST- do Mercado Pago: reserva, sinal, devolução parcial e extrato (adiado em 28/12/2026; fazer antes de ir para produção)
+- [x] Regras de comissão e auditoria no painel
 - [ ] Emissão de nota fiscal da comissão definida com o contador
 - [ ] Login com Google e Apple
 - [ ] MFA obrigatório para admins

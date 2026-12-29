@@ -661,6 +661,96 @@ check('cliente não tem taxa de profissional', r.ok && r.rows[0].n === 0, r.erro
 r = await as(C, `select * from private.commission_pick('${ANA}', '${CORTE}', now(), null, null)`);
 check('funções internas do aviso fechadas para a API', !r.ok, r.error);
 
+// 18. Campanhas por cidade, formados e boas-vindas (0024)
+const rate = async () => (await as(P, `select percent, rule_name, rule_kind, ends_at from public.my_commission() where service_id = '${CORTE}'`)).rows?.[0];
+const mkRule = async (cols, vals) => as(A, `insert into public.commission_rules (${cols}) values (${vals}) returning id`);
+const drop = (id) => as(A, `delete from public.commission_rules where id = '${id}'`);
+await db.exec(`${su} delete from public.commission_rules where scope <> 'global' or kind <> 'regra'; delete from public.commission_notices;`);
+r = await as(A, `update public.professionals set tesourinha_alumni = false, city = 'São Paulo', state = 'sp', approved_at = now() - interval '100 days' where id = '${ANA}' returning city, state`);
+check('admin define a cidade do profissional (UF normalizada)', r.ok && r.rows[0].state === 'SP', r.error);
+check('ponto de partida: taxa padrão de 10%', n((await rate())?.percent) === 10, JSON.stringify(await rate()));
+
+r = await as(P, `update public.professionals set city = 'Campinas' where id = '${ANA}'`);
+check('profissional aprovado não troca a própria cidade', !r.ok && /cidade/.test(r.error), r.error);
+r = await as(P, `update public.professionals set tesourinha_alumni = true where id = '${ANA}'`);
+check('profissional não se dá o selo de formado', !r.ok, r.error);
+r = await as(P, `update public.professionals set approved_at = now() where id = '${ANA}'`);
+check('profissional não reinicia as boas-vindas', !r.ok, r.error);
+r = await as(P, `update public.professionals set bio = 'Nova bio' where id = '${ANA}' returning bio`);
+check('profissional ainda edita o próprio perfil', r.ok && r.rows[0]?.bio === 'Nova bio', r.error);
+
+const week = `now() - interval '1 hour', now() + interval '7 days'`;
+r = await mkRule('name, kind, scope, city, state, percent, starts_at, ends_at', `'Mês de SP', 'campanha', 'cidade', 'SAO  PAULO', 'SP', 3, ${week}`);
+const cSP = r.rows?.[0]?.id;
+check('campanha por cidade vale sem depender de acento ou maiúscula', r.ok && n((await rate()).percent) === 3, r.error ?? JSON.stringify(await rate()));
+r = await mkRule('name, kind, scope, city, state, percent, starts_at, ends_at', `'Outro estado', 'campanha', 'cidade', 'São Paulo', 'RJ', 0, ${week}`);
+check('cidade de mesmo nome em outro estado não vale', r.ok && n((await rate()).percent) === 3, r.error);
+await drop(r.rows?.[0]?.id);
+r = await as(A, `update public.professionals set city = 'Campinas' where id = '${ANA}'`);
+pn = (await proNotes())[0];
+check('mudar a cidade no painel muda a taxa e avisa', r.ok && n((await rate()).percent) === 10 && /passa de 3% para 10%/.test(pn?.body ?? ''), r.error ?? pn?.body);
+await as(A, `update public.professionals set city = 'São Paulo' where id = '${ANA}'`);
+await drop(cSP);
+
+r = await mkRule('name, kind, scope, percent', `'Formados', 'beneficio', 'formados', 5`);
+const bF = r.rows?.[0]?.id;
+check('benefício de formados não vale para quem não tem o selo', r.ok && n((await rate()).percent) === 10, r.error);
+r = await as(A, `update public.professionals set tesourinha_alumni = true where id = '${ANA}'`);
+pn = (await proNotes())[0];
+check('selo confirmado baixa a taxa e avisa', r.ok && n((await rate()).percent) === 5 && pn?.title === 'Comissão menor' && /passa de 10% para 5%/.test(pn.body), r.error ?? pn?.body);
+r = await book(C, 55);
+check('reserva grava a taxa do benefício', r.ok && n(r.rows[0].commission_percent) === 5 && r.rows[0].commission_rule_name === 'Formados', JSON.stringify(r.rows?.[0] ?? r.error));
+r = await mkRule('name, kind, scope, percent, starts_at, ends_at', `'Dia zero', 'campanha', 'global', 0, ${week}`);
+check('benefício nunca encarece: campanha de 0% continua 0%', r.ok && n((await rate()).percent) === 0, JSON.stringify(await rate()));
+await drop(r.rows?.[0]?.id);
+r = await mkRule('name, kind, scope, professional_id, percent, max_amount', `'Acordo com teto', 'regra', 'parceiro', '${ANA}', 10, 2`);
+check('acordo com teto mais barato em reais vence o benefício', r.ok && (await rate()).rule_name === 'Acordo com teto', JSON.stringify(await rate()));
+await drop(r.rows?.[0]?.id);
+
+r = await mkRule('name, kind, scope, percent, welcome_days', `'Boas-vindas', 'beneficio', 'novos', 0, 60`);
+const bN = r.rows?.[0]?.id;
+check('boas-vindas não vale para parceiro antigo', r.ok && n((await rate()).percent) === 5, r.error);
+r = await as(A, `select * from public.admin_commission_impact('{"id":"${bN}","welcome_days":130}'::jsonb)`);
+imp = r.rows?.find((x) => x.professional_id === ANA);
+check('painel prevê quem ganha com um prazo maior', r.ok && imp?.kind === 'reducao' && n(imp.new_percent) === 0, JSON.stringify(imp ?? r.error));
+r = await as(A, `update public.professionals set approved_at = now() - interval '55 days' where id = '${ANA}'`);
+let bv = await rate();
+const daysLeft = (new Date(bv.ends_at) - Date.now()) / 864e5;
+check('boas-vindas vale até a data do próprio parceiro', n(bv.percent) === 0 && bv.rule_kind === 'beneficio' && Math.abs(daysLeft - 5) < 0.1, JSON.stringify(bv));
+r = await as(A, `select percent from public.commission_preview('${ANA}', '${CORTE}', now() + interval '6 days')`);
+check('depois do prazo volta a taxa normal', r.ok && n(r.rows[0].percent) === 5, JSON.stringify(r.rows ?? r.error));
+await db.exec(su);
+const endSent = (await db.query(`select public.remind_commission_increases() n`)).rows[0].n;
+pn = (await proNotes())[0];
+check('lembrete antes do fim das boas-vindas diz a nova taxa', endSent === 1 && /^Lembrete/.test(pn.title) && /passa de 0% para 5%/.test(pn.body), pn?.body);
+check('lembrete do fim não se repete', (await db.query(`select public.remind_commission_increases() n`)).rows[0].n === 0);
+
+for (const [label, cols, vals] of [
+  ['boas-vindas exige o prazo em dias', 'name, kind, scope, percent', `'x1', 'beneficio', 'novos', 0`],
+  ['regra por cidade exige a UF', 'name, scope, city, percent', `'x2', 'cidade', 'Santos', 0`],
+  ['formados só como benefício', 'name, kind, scope, percent', `'x3', 'regra', 'formados', 0`],
+]) {
+  r = await mkRule(cols, vals);
+  check(label, !r.ok, r.error);
+}
+
+// Cadastro novo pelo app Pro, tentando se dar selo, nota e aprovação
+r = await as(C2, `insert into public.professionals (profile_id, name, role, status, tesourinha_alumni, rating, reviews_count, approved_at, city, state)
+  values ('${C2}', 'Nova Pro', 'Manicure', 'em_analise', true, 4.9, 500, now() - interval '1 day', 'Santos', 'sp') returning *`);
+const np = r.rows?.[0];
+check('cadastro novo: selo vira só declaração e nota não é forjada', r.ok && np.tesourinha_alumni === false && np.alumni_claimed === true && np.reviews_count === 0 && np.approved_at === null && np.state === 'SP', JSON.stringify(np ?? r.error));
+r = await as(C2, `update public.professionals set city = 'Guarujá' where id = '${np?.id}' returning city`);
+check('antes da aprovação, corrige a própria cidade', r.ok && r.rows[0]?.city === 'Guarujá', r.error);
+r = await as(A, `update public.professionals set status = 'aprovado' where id = '${np?.id}' returning approved_at`);
+const welcome = (await db.query(`select title, body from public.notifications where user_id = '${C2}' and kind = 'comissao'`)).rows[0];
+check('aprovação inicia as boas-vindas e avisa até quando', r.ok && r.rows[0].approved_at !== null && /até \d\d\/\d\d\/\d{4}, sua comissão Tesourinha é de 0%/.test(welcome?.body ?? ''), welcome?.body ?? r.error);
+const first = r.rows?.[0]?.approved_at;
+await as(A, `update public.professionals set status = 'suspenso' where id = '${np?.id}'`);
+r = await as(A, `update public.professionals set status = 'aprovado' where id = '${np?.id}' returning approved_at`);
+check('suspender e reaprovar não reinicia as boas-vindas', r.ok && String(r.rows[0].approved_at) === String(first), r.error);
+r = await as(C2, `select public.delete_my_account()`);
+check('profissional consegue excluir a própria conta', r.ok, r.error);
+
 const failed = results.filter((x) => !x.pass).length;
 console.log(`\n${results.length - failed}/${results.length} verificações passaram`);
 process.exit(failed ? 2 : 0);
