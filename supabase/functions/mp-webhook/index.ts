@@ -1,12 +1,14 @@
 // Edge Function "mp-webhook": recebe os avisos do Mercado Pago e confirma o pagamento.
 // Não confia no conteúdo do aviso: consulta o pagamento direto na API do Mercado Pago e confere
 // referência e valor antes de atualizar o banco.
+// Com a assinatura secreta salva no painel (0025), recusa avisos sem assinatura válida.
 //
 //  * Agendamento (?booking=<id>): consulta com o token do profissional e chama
 //    mp_booking_payment_update (migrações 0020 e 0021: confere o valor cobrado, sinal ou total).
 //    Depois grava a comissão retida, a taxa do meio de pagamento, o líquido e a data do repasse
 //    para o extrato do parceiro (mp_booking_payment_fees, migração 0022).
 //  * Pedido da loja: consulta com o token da plataforma e chama mp_payment_update (migração 0016).
+import { validSignature } from '../_shared/assinatura.ts';
 import { mpGet, platform, proToken, service } from '../_shared/mp.ts';
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -23,6 +25,19 @@ Deno.serve(async (req) => {
   const topic = body.type ?? body.topic ?? url.searchParams.get('type') ?? url.searchParams.get('topic');
   const id = String(body.data?.id ?? url.searchParams.get('data.id') ?? url.searchParams.get('id') ?? '');
   if (topic !== 'payment' || !/^\d+$/.test(id)) return text('ignored');
+
+  const { data: secret, error: secretError } = await service.rpc('mp_webhook_secret');
+  if (secretError) {
+    console.error('mp_webhook_secret', secretError.message);
+    return text('error', 503); // o Mercado Pago tenta de novo
+  }
+  if (secret) {
+    // A assinatura cobre o id da URL: o do corpo precisa ser o mesmo.
+    const signed = url.searchParams.get('data.id') === id && (await validSignature(req, String(secret)));
+    const { error } = await service.rpc('mp_webhook_seen', { p_ok: signed });
+    if (error) console.error('mp_webhook_seen', error.message);
+    if (!signed) return text('invalid signature', 401);
+  }
 
   const booking = url.searchParams.get('booking') ?? '';
   if (UUID.test(booking)) return bookingPayment(booking, id);

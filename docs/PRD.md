@@ -309,7 +309,7 @@ O banco de produção está em us-east-1 (Virgínia, EUA), no plano Free. Ele va
 
 ## Estado atual
 
-Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas críticas e as 4 altas foram corrigidas, o banco roda em São Paulo e o repositório oficial é a única base de código. Para fechar a Fase 0 faltam backup diário, CI e monitoramento de erros.
+Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas críticas e as 4 altas foram corrigidas, o banco roda em São Paulo e o repositório oficial é a única base de código. Para fechar a Fase 0 faltam backup diário e monitoramento de erros.
 
 **GitHub.** O código oficial está em `projetotesourinhabeauty/projetotesourinha`, com `main` como branch padrão; é o que a Vercel publica em produção. A pasta de trabalho local aponta para ele. `CLAUDE.md` e este PRD (`docs/PRD.md`) estão no repositório desde o PR #3. O repositório antigo `terapimax/tesourinha_beauty` está desatualizado e não deve ser usado.
 
@@ -341,9 +341,10 @@ Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas c
 | Banco nos EUA, plano Free, sem backup | Perda de dados irrecuperável e maior latência | Migração para São Paulo com backup manual diário; plano Pro no lançamento | Alta | Em correção |
 | Preço do agendamento enviado pelo app | Cliente define o preço; com comissão, vira prejuízo | Preço sempre calculado no servidor | Média | Corrigido |
 | Sem trava de horário no banco | Dois clientes reservam o mesmo horário ao mesmo tempo | Trava por profissional e recusa de horário sobreposto no servidor | Média | Corrigido |
-| Função `enviar-push` sem autenticação | Qualquer pessoa aciona envios pendentes | Segredo compartilhado no cabeçalho | Média | Aberto |
-| 4 views SECURITY DEFINER e funções internas abertas a visitantes | Consultas ignoram as regras de acesso de quem pergunta | `security_invoker` nas views; revogar acesso anônimo | Média | Em correção |
-| Webhook do Mercado Pago não confere valor nem assinatura | Risco baixo hoje; obrigatório quando houver divisão de pagamento | Conferir valor pago (feito na 0020); falta conferir o cabeçalho de assinatura | Média | Em correção |
+| Função `enviar-push` sem autenticação | Qualquer pessoa aciona envios pendentes | Segredo compartilhado no cabeçalho, também na `mp-devolver` (0025) | Média | Corrigido |
+| 4 views SECURITY DEFINER e funções internas abertas a visitantes | Consultas ignoram as regras de acesso de quem pergunta | `security_invoker` nas views; revogar acesso anônimo (0025) | Média | Corrigido |
+| Consulta de pontos aberta a visitantes | Quem soubesse o id de uma pessoa lia o saldo de pontos dela | Barrar quem não tem login (0025) | Média | Corrigido |
+| Webhook do Mercado Pago não confere valor nem assinatura | Risco baixo hoje; obrigatório quando houver divisão de pagamento | Conferir valor pago (0020) e assinatura (0025); falta o admin salvar a assinatura secreta no painel e testar | Média | Em correção |
 | Bloqueio de senha vazada desligado; admin sem MFA | Conta de admin exposta a senha fraca | Plano Pro e MFA obrigatório no painel | Média | Em correção |
 | 25 políticas lentas, 160 sobrepostas e 17 chaves sem índice | Lentidão com volume | Reescrever políticas e criar índices | Baixa | Aberto |
 
@@ -371,7 +372,7 @@ Cada fase só começa quando o portão anterior está cumprido; o portão de lan
 - [ ] Supabase em São Paulo, com backup diário, uma restauração testada e plano Pro ativo
 - [ ] Ambiente de testes separado da produção
 - [ ] Sentry e métricas de uso nos apps e no painel
-- [ ] CI com typecheck, lint e testes do banco
+- [x] CI com typecheck, lint e testes do banco (GitHub Actions, a cada PR)
 - [ ] Pagamento de serviços com divisão automática, testado com dinheiro real
 - [ ] Teste de pagamento com credenciais TEST- do Mercado Pago: reserva, sinal, devolução parcial e extrato (adiado em 28/12/2026; fazer antes de ir para produção)
 - [x] Regras de comissão e auditoria no painel

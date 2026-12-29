@@ -4,10 +4,10 @@
 // Chamada pelo próprio banco (pg_net) logo depois do cancelamento e, de novo, pela tarefa
 // automática "devolucoes-pendentes" enquanto a devolução não for confirmada.
 //
-// Segurança: não recebe valor nenhum de fora. Só lê do banco uma devolução já marcada como
+// Segurança: exige o segredo do cabeçalho x-tesourinha-secret (migração 0025). Não recebe valor nenhum de fora. Só lê do banco uma devolução já marcada como
 // pendente e a executa com o token do profissional. Chamar de novo não devolve duas vezes: a
 // chave de idempotência é a mesma e o valor já devolvido no Mercado Pago é conferido antes.
-import { MP_API, mpGet, proToken, service } from '../_shared/mp.ts';
+import { MP_API, fromDatabase, mpGet, proToken, service } from '../_shared/mp.ts';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const out = (result: string, status = 200) => Response.json({ result }, { status });
@@ -21,6 +21,7 @@ interface Job {
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return out('método não permitido', 405);
+  if (!(await fromDatabase(req))) return out('não autorizado', 401);
   let body: Record<string, unknown> = {};
   try {
     body = await req.json();
