@@ -42,7 +42,7 @@ cd apps/admin && npm run lint           # oxlint
 
 # Testes
 cd apps/mobile     && npm run test:mappers
-cd supabase/tests  && npm install && npm test   # aplica todas as migrações e roda os testes de segurança
+cd supabase/tests  && npm install && npm test   # aplica todas as migrações e roda os 3 arquivos de teste em paralelo
 
 # Edge Functions (tipos; precisa do Deno ou npx deno@2)
 npx deno@2 check --node-modules-dir=none supabase/functions/*/index.ts
@@ -61,7 +61,7 @@ node scripts/build-vercel.mjs           # saída em dist/
 - Cada mudança é uma migração nova em `supabase/migrations`, com o próximo número. Nunca edite uma migração já aplicada.
 - Depois de criar uma migração, regenere o arquivo único `supabase/setup-completo.sql`:
   `node --experimental-strip-types supabase/scripts/generate-seed.mjs` (na raiz; também regenera `0004_seed_demo.sql` a partir de `apps/mobile/src/data/catalog.ts`).
-- Toda regra de segurança nova ganha um teste em `supabase/tests/seguranca.test.mjs`. Rode `npm test` lá antes de aplicar em qualquer projeto.
+- Toda regra de segurança nova ganha um teste em `supabase/tests` (`seguranca.test.mjs`; Pet Show, Privé e Ajustes em `fase4.test.mjs`). Rode `npm test` lá antes de aplicar em qualquer projeto.
 - Antes de aplicar em produção, confira o Security Advisor do Supabase e em qual projeto você está: a mudança para São Paulo está descrita em [supabase/MIGRACAO-SAO-PAULO.md](supabase/MIGRACAO-SAO-PAULO.md).
 
 ### Regras de segurança
@@ -72,6 +72,7 @@ node scripts/build-vercel.mjs           # saída em dist/
 - A chave `service_role` nunca vai para apps, painel ou site; só para Edge Functions.
 - Arquivos privados saem por link assinado. O bucket `materiais` é privado desde a 0017: use `materialUrl` (`apps/mobile/src/lib/materials.ts`) e `materialLink` (`apps/admin/src/data/academic.ts`).
 - `enviar-push` e `mp-devolver` só atendem chamadas do banco: use `private.call_function`, que manda o segredo `x-tesourinha-secret`.
+- O bucket `pets` (carteirinhas e fotos de boletim) é privado: use `signedUrls` (`apps/mobile/src/data/pets.ts`).
 - Views em `public` sempre com `security_invoker = true`. Dado mínimo que precise atravessar o RLS sai de função no schema `leitura`.
 - Endereço completo do cliente (`booking_addresses`) só aparece para o profissional com a reserva garantida. A posição no mapa vem do CEP, gravada pela função `cep`; o app nunca envia coordenadas, distância ou taxa.
 - Segredos nunca vão para o repositório. As credenciais do Mercado Pago (Access Token, Client Secret) são gravadas pelo admin no painel (tela Pagamentos) e ficam no Vault do Supabase; só funções `service_role` as leem, e a API nunca devolve o valor. Tokens dos profissionais (OAuth) também ficam no Vault. `SITE_URL` e, como reserva, `MP_ACCESS_TOKEN` ficam nos segredos das Edge Functions.
@@ -88,7 +89,8 @@ node scripts/build-vercel.mjs           # saída em dist/
 - O percentual vale a partir da reserva: fica gravado no agendamento, e mudanças no painel só afetam agendamentos novos. Toda alteração fica auditada.
 - Sem mensalidade para clientes, profissionais ou estabelecimentos. Assinatura existe só para alunos da Academia.
 - Um único app Pro com dois modos, Autônomo e Estabelecimento. Atendimento a domicílio é opção de cada serviço, não um app separado.
-- Pet Show e Tesourinha Privé (área VIP) são verticais dentro do app do cliente.
+- Pet Show e Tesourinha Privé (área VIP) são verticais dentro do app do cliente. A comissão Privé vale só para reservas feitas pela área Privé.
+- Opção que a equipe possa querer mudar vai para a tela Ajustes do painel (tabela `app_settings`), com valor padrão seguro. O que os apps precisam ler sai pela view `app_config`.
 
 ## Convenções
 
