@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { Field, ScissorsMark } from '../components/ui'
 import { useStore } from '../data/store'
 
-export default function Login() {
+export default function Login({ onEntering }: { onEntering: (on: boolean) => void }) {
   const { signIn, remote } = useStore()
   const [email, setEmail] = useState(remote ? '' : 'admin@tesourinha.org.br')
   const [busy, setBusy] = useState(false)
@@ -18,10 +18,15 @@ export default function Login() {
       return
     }
     // Com Supabase: login real e só entra quem tem papel "admin". Sem Supabase: demonstração.
+    setError('')
     setBusy(true)
-    const err = await signIn(email, password)
+    onEntering(true)
+    const err = await signIn(email, password).catch(() => 'Não foi possível entrar. Confira sua internet e tente de novo.')
     setBusy(false)
-    if (err) setError(err)
+    if (err) {
+      onEntering(false)
+      setError(err)
+    }
   }
 
   return (

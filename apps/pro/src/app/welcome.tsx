@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Logo } from '@/components/logo';
+import { Emblem } from '@/components/emblem';
 import { Badge, Button, Text } from '@/components/ui';
 import { heroPhotos } from '@/data/imagery';
 import type { IconName } from '@/data/types';
@@ -47,7 +47,7 @@ export default function Welcome() {
       <Animated.View style={{ ...centered(READING_MAX), flex: 1, opacity: fade, transform: [{ translateY: rise }], paddingTop: insets.top + spacing.xxxl, paddingHorizontal: spacing.xxl }}>
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <View style={{ alignItems: 'center' }}>
-            <Logo size="md" tagline={false} />
+            <Emblem width={170} />
             <View style={{ marginTop: spacing.md }}>
               <Badge label="PARA PROFISSIONAIS" tone="brand" icon="cut" />
             </View>

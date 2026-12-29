@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
+import BrandLoading from './components/BrandLoading'
 import Layout from './components/Layout'
 import { ToastProvider } from './components/ui'
 import { StoreProvider, useStore } from './data/store'
@@ -21,10 +23,42 @@ import UsersPage from './pages/Users'
 // (com a barra, abrir /admin deixava a tela em branco).
 const BASENAME = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
 
+/** Tempo mínimo da tela de carregamento ao entrar: uma passada completa do brilho. */
+const MIN_MS = 1600
+/** Se a rede travar, a tela sai sozinha. */
+const MAX_MS = 25000
+
 function Routed() {
   const { session, loading } = useStore()
-  if (loading) return <div style={{ display: 'grid', placeItems: 'center', height: '100vh', color: '#8E8E93' }}>Carregando dados…</div>
-  if (!session) return <Login />
+  const [entering, setEntering] = useState(false)
+  const startedAt = useRef(0)
+
+  const onEntering = (on: boolean) => {
+    startedAt.current = Date.now()
+    setEntering(on)
+  }
+
+  // Sai quando os dados chegaram e o brilho completou.
+  const ready = !!session && !loading
+  useEffect(() => {
+    if (!entering) return
+    const left = (ready ? MIN_MS : MAX_MS) - (Date.now() - startedAt.current)
+    const t = setTimeout(() => setEntering(false), Math.max(0, left))
+    return () => clearTimeout(t)
+  }, [entering, ready])
+
+  return (
+    <>
+      <Screens onEntering={onEntering} />
+      {(entering || loading) && <BrandLoading />}
+    </>
+  )
+}
+
+function Screens({ onEntering }: { onEntering: (on: boolean) => void }) {
+  const { session, loading } = useStore()
+  if (loading) return null
+  if (!session) return <Login onEntering={onEntering} />
   return (
     <Routes>
       <Route element={<Layout />}>

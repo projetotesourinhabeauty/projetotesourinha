@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ProProvider, usePro } from '@/store/pro-store';
 import { DesktopFrame } from '@/components/desktop-frame';
+import { BrandLoading, EnteringOverlay } from '@/components/emblem';
 import { useAppFonts } from '@/lib/fonts';
 import { listenPushTaps } from '@/lib/notifications';
 import { colors } from '@/theme';
@@ -21,7 +22,8 @@ function RootStack() {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
   useEffect(() => (ready ? listenPushTaps() : undefined), [ready]);
-  if (!ready) return null;
+  // No celular a tela de abertura nativa cobre esta espera; na web, quem aparece é o emblema.
+  if (!ready) return <BrandLoading />;
 
   return (
     <>
@@ -44,6 +46,7 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <ProProvider>
             <RootStack />
+            <EnteringOverlay />
           </ProProvider>
         </SafeAreaProvider>
       </DesktopFrame>

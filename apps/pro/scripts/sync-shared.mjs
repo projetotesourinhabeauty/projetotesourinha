@@ -39,6 +39,9 @@ const shared = [
   'data/shop.ts',
   'data/imagery.ts',
   'assets/logo-emblema.webp',
+  'assets/logo-emblema-brilho.webp',
+  'components/emblem.tsx',
+  'lib/entering.ts',
 ]
 
 if (!existsSync(mobile(''))) {

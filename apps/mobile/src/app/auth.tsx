@@ -1,12 +1,13 @@
 import { Icon } from '@/components/icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ScissorsMark } from '@/components/logo';
+import { Emblem } from '@/components/emblem';
 import { Button, Field, PasswordChecklist, PasswordField, Text } from '@/components/ui';
 import { openPrivacy, openTerms } from '@/lib/account';
+import { cancelEntering, finishEntering, startEntering } from '@/lib/entering';
 import { haptic } from '@/lib/haptics';
 import { passwordProblem, passwordRules } from '@/lib/password';
 import { useApp } from '@/store/app-store';
@@ -45,19 +46,24 @@ export default function Auth() {
     }
     setError('');
     setLoading(true);
+    Keyboard.dismiss();
+    startEntering();
 
     if (remote) {
       void (async () => {
-        const res = isSignup
-          ? await signUpWithEmail({ name, email, phone, password, ref })
-          : await signInWithEmail(email, password);
+        const res = await (isSignup
+          ? signUpWithEmail({ name, email, phone, password, ref })
+          : signInWithEmail(email, password)
+        ).catch(() => ({ ok: false as const, error: 'Não foi possível entrar. Confira sua internet e tente de novo.' }));
         setLoading(false);
         if (!res.ok) {
+          cancelEntering();
           haptic.warning();
           setError(res.error);
           return;
         }
         if (isSignup && res.data && 'needsConfirmation' in res.data && res.data.needsConfirmation) {
+          cancelEntering();
           setMode('login');
           setInfo('Conta criada! Enviamos um e-mail de confirmação. Confirme e depois entre.');
           return;
@@ -65,6 +71,7 @@ export default function Auth() {
         haptic.success();
         router.dismissAll();
         router.replace('/(tabs)');
+        finishEntering();
       })();
       return;
     }
@@ -80,6 +87,7 @@ export default function Auth() {
       haptic.success();
       router.dismissAll();
       router.replace('/(tabs)');
+      finishEntering();
     }, 600);
   };
 
@@ -95,7 +103,7 @@ export default function Auth() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ ...centered(READING_MAX), padding: spacing.xxl, paddingTop: Platform.OS === 'ios' ? spacing.xl : insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xxl }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <ScissorsMark size={44} />
+          <Emblem width={76} />
           <Pressable onPress={() => router.back()} hitSlop={12} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={18} color={colors.textSecondary} />
           </Pressable>

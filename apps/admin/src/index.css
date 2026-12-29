@@ -266,3 +266,21 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 .qr-code { font-size: 15px; } .qr-code strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.04em; }
 .fields-3 { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 12px; } .fields-3 > * { min-width: 0; }
 @media (max-width: 560px) { .fields-3 { grid-template-columns: 1fr 1fr; } .fields-3 > :first-child { grid-column: 1 / -1; } }
+
+/* Tela de carregamento da marca: a faixa de luz revela a camada clara, que só tem as partes douradas */
+.brand-loading { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--black); animation: fade 0.18s ease; }
+.brand-loading-emblem { position: relative; width: 220px; aspect-ratio: 560 / 581; }
+.brand-loading-emblem img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.brand-loading-shine {
+  -webkit-mask: linear-gradient(112deg, transparent 39%, #000 47%, #000 53%, transparent 61%) no-repeat 100% 0 / 260% 100%;
+  mask: linear-gradient(112deg, transparent 39%, #000 47%, #000 53%, transparent 61%) no-repeat 100% 0 / 260% 100%;
+  animation: brand-shine 1.4s ease-in-out infinite;
+}
+@keyframes brand-shine {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  to { -webkit-mask-position: 0% 0; mask-position: 0% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-loading-shine { -webkit-mask: none; mask: none; animation: brand-glow 2.4s ease-in-out infinite; }
+}
+@keyframes brand-glow { 0%, 100% { opacity: 0; } 50% { opacity: 0.6; } }
