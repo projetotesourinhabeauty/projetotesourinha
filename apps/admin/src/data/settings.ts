@@ -1,3 +1,4 @@
+import { demoSettingsAudit } from './demo/content'
 import { supabase } from './supabase'
 
 /** Ajustes do app (tabela app_settings, migração 0027). As chaves são as colunas do banco. */
@@ -91,7 +92,9 @@ export async function saveAppSettings(patch: Partial<AppSettings>): Promise<void
     if (problem) throw new Error(`${LABELS[k as SettingKey]}: ${problem}.`)
   }
   if (!supabase) {
-    memory = { ...memory, ...patch }
+    const next = { ...memory, ...patch }
+    demoAudit.unshift({ id: String(Date.now()), actorName: 'Você (demonstração)', at: new Date().toISOString(), changes: changesOf(memory, next) })
+    memory = next
     return
   }
   const { data, error } = await supabase.from('app_settings').update(patch).eq('id', 1).select('id')
@@ -102,8 +105,15 @@ export async function saveAppSettings(patch: Partial<AppSettings>): Promise<void
 const show = (v: unknown): string =>
   v === null || v === undefined || v === '' ? 'vazio' : typeof v === 'boolean' ? (v ? 'sim' : 'não') : String(v).replace('_', ' ')
 
+const changesOf = (before: Record<string, any> | null, after: Record<string, any> | null) =>
+  (Object.keys(LABELS) as SettingKey[])
+    .filter((k) => before?.[k] !== after?.[k])
+    .map((k) => (k === 'pet_term' || k === 'prive_nda' ? `${LABELS[k]}: texto novo` : `${LABELS[k]}: ${show(before?.[k])} → ${show(after?.[k])}`))
+
+const demoAudit = demoSettingsAudit()
+
 export async function listSettingsAudit(): Promise<SettingsAudit[]> {
-  if (!supabase) return []
+  if (!supabase) return [...demoAudit]
   const { data, error } = await supabase
     .from('audit_log').select('id, actor_name, at, before, after')
     .eq('table_name', 'app_settings').order('at', { ascending: false }).limit(50)
@@ -112,8 +122,6 @@ export async function listSettingsAudit(): Promise<SettingsAudit[]> {
     id: String(a.id),
     actorName: a.actor_name ?? 'Sistema',
     at: a.at,
-    changes: (Object.keys(LABELS) as SettingKey[])
-      .filter((k) => a.before?.[k] !== a.after?.[k])
-      .map((k) => (k === 'pet_term' || k === 'prive_nda' ? `${LABELS[k]}: texto novo` : `${LABELS[k]}: ${show(a.before?.[k])} → ${show(a.after?.[k])}`)),
+    changes: changesOf(a.before, a.after),
   }))
 }

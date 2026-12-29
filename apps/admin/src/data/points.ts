@@ -1,3 +1,4 @@
+import { demoEntries } from './demo/content'
 import { supabase } from './supabase'
 
 /** Pontos "Tesourinhas" no painel: regras, extrato geral e ajustes manuais. */
@@ -33,8 +34,11 @@ const memory = {
     { key: 'atendimento_pro', label: 'Atendimento concluído (profissional)', points: 20, active: true },
     { key: 'compra_loja', label: 'Compra na loja entregue', points: 30, active: true },
   ] as Rule[],
-  entries: [] as Entry[],
+  /** Montado no primeiro uso, a partir da agenda de exemplo. */
+  entries: null as Entry[] | null,
 }
+
+const entries = () => (memory.entries ??= demoEntries())
 
 export async function listRules(): Promise<Rule[]> {
   if (!supabase) return memory.rules.map((r) => ({ ...r }))
@@ -52,7 +56,7 @@ export async function saveRule(r: Rule): Promise<void> {
 }
 
 export async function listEntries(): Promise<Entry[]> {
-  if (!supabase) return memory.entries
+  if (!supabase) return entries().slice(0, 200)
   const { data, error } = await sb()
     .from('points_ledger')
     .select('id, user_id, delta, reason, description, created_at, profiles(full_name)')
@@ -75,7 +79,7 @@ export async function adjust(userId: string, userName: string, delta: number, de
   if (!delta) throw new Error('Informe a quantidade de pontos.')
   if (!description.trim()) throw new Error('Informe o motivo.')
   if (!supabase) {
-    memory.entries.unshift({ id: String(Date.now()), userId, userName, delta, reason: 'ajuste', description, createdAt: new Date().toISOString() })
+    entries().unshift({ id: String(Date.now()), userId, userName, delta, reason: 'ajuste', description, createdAt: new Date().toISOString() })
     return
   }
   fail(
@@ -94,8 +98,8 @@ export async function adjust(userId: string, userName: string, delta: number, de
 
 export async function balanceOf(userId: string): Promise<{ balance: number; level: string } | null> {
   if (!supabase) {
-    const b = memory.entries.filter((e) => e.userId === userId).reduce((a, e) => a + e.delta, 0)
-    return { balance: b, level: 'Bronze' }
+    const b = entries().filter((e) => e.userId === userId).reduce((a, e) => a + e.delta, 0)
+    return { balance: b, level: b >= 1500 ? 'Ouro' : b >= 500 ? 'Prata' : 'Bronze' }
   }
   const { data, error } = await sb().rpc('points_summary', { p_user: userId })
   fail(error)

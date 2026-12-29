@@ -1,3 +1,4 @@
+import { demoCertificates, demoClasses, demoMaterials } from './demo/content'
 import { supabase } from './supabase'
 
 /**
@@ -47,12 +48,14 @@ export const checkInUrl = (code: string) => `${SITE_URL}/app/checkin/${code}`
 export const certificateUrl = (code: string) => `${SITE_URL}/certificado/?c=${code}`
 
 /* --------------------------- demonstração --------------------------- */
-const memory = { classes: [] as AdminClass[], materials: [] as AdminMaterial[], completed: new Map<string, string>() }
+let cache: { classes: AdminClass[]; materials: AdminMaterial[]; completed: Map<string, string> } | null = null
+/** Montado no primeiro uso: depende das turmas que estão na tela. */
+const demo = () => (cache ??= { classes: demoClasses(), materials: demoMaterials(), completed: new Map(demoCertificates()) })
 const rnd = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('')
 
 /* ------------------------------ aulas ------------------------------ */
 export async function listClasses(courseId: string): Promise<AdminClass[]> {
-  if (!supabase) return memory.classes.filter((c) => c.courseId === courseId).sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+  if (!supabase) return demo().classes.filter((c) => c.courseId === courseId).map((c) => ({ ...c })).sort((a, b) => a.startsAt.localeCompare(b.startsAt))
   const { data, error } = await sb().from('course_classes').select('*, attendance(user_id)').eq('course_id', courseId).order('starts_at')
   fail(error)
   return (data ?? []).map((c: Row) => ({
@@ -70,7 +73,7 @@ export async function listClasses(courseId: string): Promise<AdminClass[]> {
 
 export async function addClass(c: Omit<AdminClass, 'id' | 'code' | 'attendees'>): Promise<void> {
   if (!supabase) {
-    memory.classes.push({ ...c, id: rnd(8), code: rnd(9), attendees: [] })
+    demo().classes.push({ ...c, id: rnd(8), code: rnd(9), attendees: [] })
     return
   }
   const { error } = await sb().from('course_classes').insert({
@@ -81,7 +84,7 @@ export async function addClass(c: Omit<AdminClass, 'id' | 'code' | 'attendees'>)
 
 export async function removeClass(id: string): Promise<void> {
   if (!supabase) {
-    memory.classes = memory.classes.filter((c) => c.id !== id)
+    demo().classes = demo().classes.filter((c) => c.id !== id)
     return
   }
   fail((await sb().from('course_classes').delete().eq('id', id)).error)
@@ -89,7 +92,7 @@ export async function removeClass(id: string): Promise<void> {
 
 export async function setPresence(classId: string, userId: string, present: boolean): Promise<void> {
   if (!supabase) {
-    const c = memory.classes.find((x) => x.id === classId)
+    const c = demo().classes.find((x) => x.id === classId)
     if (c) c.attendees = present ? [...new Set([...c.attendees, userId])] : c.attendees.filter((u) => u !== userId)
     return
   }
@@ -101,7 +104,7 @@ export async function setPresence(classId: string, userId: string, present: bool
 
 /* ---------------------------- materiais ---------------------------- */
 export async function listMaterials(courseId: string): Promise<AdminMaterial[]> {
-  if (!supabase) return memory.materials.filter((m) => m.courseId === courseId)
+  if (!supabase) return demo().materials.filter((m) => m.courseId === courseId)
   const { data, error } = await sb().from('course_materials').select('*').eq('course_id', courseId).order('sort_order').order('created_at')
   fail(error)
   return (data ?? []).map((m: Row) => ({ id: m.id, courseId: m.course_id, title: m.title, url: m.url, kind: m.kind }))
@@ -109,7 +112,7 @@ export async function listMaterials(courseId: string): Promise<AdminMaterial[]> 
 
 export async function addMaterial(m: Omit<AdminMaterial, 'id'>): Promise<void> {
   if (!supabase) {
-    memory.materials.push({ ...m, id: rnd(8) })
+    demo().materials.push({ ...m, id: rnd(8) })
     return
   }
   fail((await sb().from('course_materials').insert({ course_id: m.courseId, title: m.title, url: m.url, kind: m.kind })).error)
@@ -117,7 +120,7 @@ export async function addMaterial(m: Omit<AdminMaterial, 'id'>): Promise<void> {
 
 export async function removeMaterial(id: string): Promise<void> {
   if (!supabase) {
-    memory.materials = memory.materials.filter((m) => m.id !== id)
+    demo().materials = demo().materials.filter((m) => m.id !== id)
     return
   }
   fail((await sb().from('course_materials').delete().eq('id', id)).error)
@@ -148,7 +151,7 @@ export async function uploadPdf(file: File): Promise<string> {
 
 /* ------------------------- alunos/certificado ------------------------- */
 export async function listStudents(courseId: string, fallback: AdminStudent[]): Promise<AdminStudent[]> {
-  if (!supabase) return fallback.map((s) => (memory.completed.has(s.enrollmentId) ? { ...s, status: 'concluído', certificateCode: memory.completed.get(s.enrollmentId) } : s))
+  if (!supabase) return fallback.map((s) => (demo().completed.has(s.enrollmentId) ? { ...s, status: 'concluído', certificateCode: demo().completed.get(s.enrollmentId) } : s))
   const { data, error } = await sb()
     .from('enrollments')
     .select('id, user_id, status, certificate_code, completed_at, profiles(full_name, phone)')
@@ -171,7 +174,7 @@ export async function listStudents(courseId: string, fallback: AdminStudent[]): 
 export async function completeStudent(enrollmentId: string): Promise<string> {
   if (!supabase) {
     const code = rnd(5).toUpperCase()
-    memory.completed.set(enrollmentId, code)
+    demo().completed.set(enrollmentId, code)
     return code
   }
   const { data, error } = await sb().from('enrollments').update({ status: 'concluído' }).eq('id', enrollmentId).select('certificate_code').single()

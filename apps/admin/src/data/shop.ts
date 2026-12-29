@@ -1,3 +1,4 @@
+import { demoOrders, demoProducts } from './demo/content'
 import { supabase } from './supabase'
 
 /** Loja no painel: produtos, pedidos e configuração (migração 0014). */
@@ -58,12 +59,11 @@ const fail = (e: { message: string } | null) => {
 
 const memory = {
   settings: { open: true, proDiscountPct: 15, pickupAddress: 'Retirada na Associação Tesourinha', deliveryEnabled: false, deliveryFee: 0, onlinePayment: false, gridColumns: 2, bannerTitle: 'Produtos profissionais para sua beleza', bannerSubtitle: 'Use seus cupons de pontos. Profissional aprovado compra com desconto.' } as StoreSettings,
-  products: [
-    { id: 'd1', name: 'Tesoura profissional 6"', description: 'Aço inox, fio navalha.', category: 'Ferramentas', price: 189.9, proPrice: 149.9, stock: 8, active: true, sortOrder: 0, featured: false },
-    { id: 'd2', name: 'Máscara de hidratação 1 kg', description: 'Tratamento profundo.', category: 'Cabelo', price: 79.9, proPrice: null, stock: 15, active: true, sortOrder: 0, featured: false },
-  ] as AdminProduct[],
-  orders: [] as AdminOrder[],
+  products: demoProducts(),
+  orders: null as AdminOrder[] | null,
 }
+
+const orders = () => (memory.orders ??= demoOrders())
 
 export async function getSettings(): Promise<StoreSettings> {
   if (!supabase) return { ...memory.settings }
@@ -150,7 +150,7 @@ export async function saveProduct(p: AdminProduct): Promise<void> {
 }
 
 export async function listOrders(): Promise<AdminOrder[]> {
-  if (!supabase) return memory.orders
+  if (!supabase) return orders()
   const { data, error } = await sb()
     .from('orders')
     .select('*, order_items(name, qty, unit_price), profiles(full_name, phone)')
@@ -181,7 +181,7 @@ export async function listOrders(): Promise<AdminOrder[]> {
 /** Muda o status: o banco avisa o cliente, devolve estoque/cupom ao cancelar e dá pontos na entrega. */
 export async function setOrderStatus(id: string, status: OrderStatus): Promise<void> {
   if (!supabase) {
-    memory.orders = memory.orders.map((o) => (o.id === id ? { ...o, status } : o))
+    memory.orders = orders().map((o) => (o.id === id ? { ...o, status, paymentStatus: status === 'pago' || status === 'entregue' ? 'aprovado' : o.paymentStatus } : o))
     return
   }
   const patch: Row = { status }

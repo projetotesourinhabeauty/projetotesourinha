@@ -1,13 +1,14 @@
-import { Briefcase, CalendarCheck, GraduationCap, Wallet } from 'lucide-react'
+import { Briefcase, CalendarCheck, FlaskConical, GraduationCap, Wallet } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Avatar, Badge, PageHeader } from '../components/ui'
+import { enterDemo } from '../data/demo/mode'
 import { fmtDate, money, offsetDay, today, useStore } from '../data/store'
 import { MODULES } from '../data/team'
 
 export default function Dashboard() {
-  const { db, can } = useStore()
+  const { db, can, remote } = useStore()
   const agenda = can('agendamentos')
   const t = today()
 
@@ -59,6 +60,7 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title={`${hello} 👋`} subtitle={`Resumo de ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}`}>
+        {remote && can('equipe') && <button className="btn" onClick={enterDemo}><FlaskConical size={16} /> Ver com dados de exemplo</button>}
         {agenda && <Link className="btn" to="/agendamentos">Ver agenda</Link>}
         {can('cursos', true) && <Link className="btn primary" to="/cursos">Nova turma</Link>}
       </PageHeader>

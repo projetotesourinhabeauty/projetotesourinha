@@ -15,4 +15,4 @@ npm run dev      # desenvolvimento
 npm run build    # typecheck + build de produção em dist/
 ```
 
-No MVP os dados são de exemplo e ficam no `localStorage`. O catálogo vem de `../mobile/src/data` (alias `@shared`).
+Com o Supabase configurado, o painel usa os dados reais, e o administrador pode abrir os dados de exemplo pela Visão geral. Eles ficam só na memória da aba (`src/data/demo`) e recomeçam ao recarregar. Sem o Supabase, o painel abre direto neles. O catálogo vem de `../mobile/src/data` (alias `@shared`).

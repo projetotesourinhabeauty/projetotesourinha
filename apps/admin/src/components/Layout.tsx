@@ -6,10 +6,11 @@ import { countPrivePending } from '../data/prive'
 import { today, useStore } from '../data/store'
 import { LEVELS, type AdminModule, type ModuleId } from '../data/team'
 import logo from '../shared/logo-horizontal.webp'
+import DemoBanner from './DemoBanner'
 import { Brand } from './ui'
 
 export default function Layout() {
-  const { db, session, access, can, logout, error } = useStore()
+  const { db, session, access, can, logout, error, remote } = useStore()
   const [open, setOpen] = useState(false)
   const todayCount = db.bookings.filter((b) => b.date === today() && b.status === 'confirmado').length
   const newApps = db.applications.filter((a) => a.status === 'nova').length
@@ -86,6 +87,7 @@ export default function Layout() {
         </div>
       </aside>
       <main className="main">
+        {!remote && <DemoBanner />}
         {error && (
           <div className="badge b-red plain" style={{ display: 'block', padding: '10px 14px', borderRadius: 12, marginBottom: 16 }}>
             Não foi possível salvar no banco: {error}

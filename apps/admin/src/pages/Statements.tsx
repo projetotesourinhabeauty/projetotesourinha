@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Badge, PageHeader } from '../components/ui'
 import { brl, when } from '../data/payments'
 import { downloadCsv, listPartnerLines, listPartnerTotals, type PartnerLine, type PartnerTotals } from '../data/statements'
-import { supabase } from '../data/supabase'
 import { useStore } from '../data/store'
 
 const thisMonth = () => {
@@ -87,7 +86,6 @@ export default function Statements() {
       </PageHeader>
 
       {error && <div className="alert">{error}</div>}
-      {!supabase && <div className="alert">Disponível com o painel conectado ao Supabase.</div>}
 
       <div className="grid kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
         <Kpi label="Bruto dos atendimentos" icon={<Receipt size={18} />} value={brl(sum('gross'))}>
