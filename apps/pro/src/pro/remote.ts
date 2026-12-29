@@ -50,12 +50,18 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
   const people = userIds.length ? ((await sb().from('profiles').select('id, full_name, phone').in('id', userIds)).data ?? []) : [];
   const person = new Map(people.map((p: Row) => [p.id, p]));
 
+  // Endereços dos atendimentos a domicílio: o banco só entrega os de reservas garantidas.
+  const homeIds = bookings.filter((b) => b.place === 'domicilio' && (b.status === 'confirmado' || b.status === 'concluido')).map((b) => b.id);
+  const places = homeIds.length ? ((await sb().from('booking_addresses').select('*').in('booking_id', homeIds)).data ?? []) : [];
+  const address = new Map(places.map((a: Row) => [a.booking_id, a]));
+
   const seen = new Set<string>();
   const appointments: Appointment[] = bookings.map((b) => {
     const { date, time } = fromStartsAt(b.starts_at);
     const svc = findService(b.service_id);
     const who = b.user_id ? person.get(b.user_id) : null;
     const clientKey = b.user_id ?? `${b.client_name}|${b.client_phone}`;
+    const home = address.get(b.id);
     const firstVisit = !seen.has(clientKey);
     seen.add(clientKey);
     return {
@@ -83,12 +89,22 @@ export async function loadPro(uid: string, email: string): Promise<RemoteLoad> {
       retainedAmount: b.retained_amount == null ? undefined : Number(b.retained_amount),
       refundAmount: b.refund_amount == null ? undefined : Number(b.refund_amount),
       refundStatus: b.refund_status ?? undefined,
+      atHome: b.place === 'domicilio',
+      travelFee: b.travel_fee == null ? undefined : Number(b.travel_fee),
+      commissionOnTravel: !!b.commission_on_travel,
+      travelMin: b.travel_min ?? 0,
+      distanceKm: b.distance_km ?? undefined,
+      homeArea: b.home_area ?? undefined,
+      address: home && {
+        street: home.street, number: home.number, complement: home.complement ?? undefined, neighborhood: home.neighborhood,
+        city: home.city, state: home.state, cep: home.cep, reference: home.reference ?? undefined,
+      },
     };
   });
 
   const services: OfferedService[] = (ps.data ?? []).map((o: Row) => {
     const svc = findService(o.service_id);
-    return { serviceId: o.service_id, price: Number(o.price ?? svc?.priceFrom ?? 0), durationMin: o.duration_min ?? svc?.durationMin ?? 60 };
+    return { serviceId: o.service_id, price: Number(o.price ?? svc?.priceFrom ?? 0), durationMin: o.duration_min ?? svc?.durationMin ?? 60, place: o.place ?? 'local' };
   });
 
   const profile: ProProfile = {
@@ -205,6 +221,7 @@ export async function patchService(professionalId: string, serviceId: string, p:
   const row: Row = {};
   if (p.price !== undefined) row.price = p.price;
   if (p.durationMin !== undefined) row.duration_min = p.durationMin;
+  if (p.place !== undefined) row.place = p.place;
   const { error } = await sb().from('professional_services').update(row).eq('professional_id', professionalId).eq('service_id', serviceId);
   if (error) throw new Error(error.message);
 }

@@ -10,7 +10,8 @@ import { BackButton, BottomBar } from '@/components/screen';
 import { Avatar, Badge, Button, Card, IconTile, ListGroup, ListRow, PressableScale, Rating, SectionHeader, Text } from '@/components/ui';
 import { findProfessional, services } from '@/data/catalog';
 import { professionalCover, servicePhoto } from '@/data/imagery';
-import { formatDayShort, formatDuration, formatPrice } from '@/lib/format';
+import { offerText, servicePlaces } from '@/data/home-service';
+import { formatDayShort } from '@/lib/format';
 import { useApp } from '@/store/app-store';
 import { colors, radius, spacing } from '@/theme';
 import { centered, READING_MAX } from '@/lib/responsive';
@@ -22,7 +23,7 @@ export default function ProfessionalDetail() {
   const { isFavorite, toggleFavorite } = useApp();
   if (!pro) return null;
   const fav = isFavorite(pro.id);
-  const proServices = services.filter((s) => pro.serviceIds.includes(s.id));
+  const proServices = services.filter((s) => pro.serviceIds.includes(s.id) && servicePlaces(pro, s.id).length > 0);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -55,6 +56,11 @@ export default function ProfessionalDetail() {
                 <Badge label="FORMADO(A) PELA TESOURINHA" icon="school" />
               </View>
             )}
+            {proServices.some((s) => servicePlaces(pro, s.id).includes('domicilio')) && (
+              <View style={{ marginTop: spacing.sm }}>
+                <Badge label="ATENDE A DOMICÍLIO" tone="dark" icon="home" />
+              </View>
+            )}
             <View style={{ flexDirection: 'row', marginTop: spacing.lg, alignSelf: 'stretch' }}>
               {[
                 [pro.rating.toFixed(1), 'avaliação', 'star'],
@@ -83,7 +89,7 @@ export default function ProfessionalDetail() {
                   key={s.id}
                   left={<Image source={{ uri: servicePhoto(s, 160, 160) }} style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: colors.surfaceMuted }} contentFit="cover" transition={200} />}
                   title={s.name}
-                  subtitle={`${formatDuration(s.durationMin)} · a partir de ${formatPrice(s.priceFrom)}`}
+                  subtitle={offerText(pro, s)}
                   onPress={() => router.push({ pathname: '/book/[id]', params: { id: pro.id, serviceId: s.id } })}
                 />
               ))}

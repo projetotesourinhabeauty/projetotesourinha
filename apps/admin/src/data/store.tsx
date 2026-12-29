@@ -45,6 +45,10 @@ export interface AdminBooking {
   commissionPercent?: number | null
   commissionAmount?: number | null
   commissionRule?: string | null
+  /** Bairro e cidade do atendimento a domicílio; vazio quando é no local. */
+  homeArea?: string | null
+  /** Parte do preço que é deslocamento. */
+  travelFee?: number | null
 }
 
 export type ApplicationStatus = 'nova' | 'em análise' | 'aprovada' | 'recusada'

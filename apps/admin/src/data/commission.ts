@@ -223,6 +223,22 @@ export async function preview(
 }
 
 /* ------------------------------------------------------------------ */
+/* Comissão sobre o deslocamento do domicílio (migração 0026)          */
+/* ------------------------------------------------------------------ */
+
+export async function getCommissionOnTravel(): Promise<boolean> {
+  if (!supabase) return false
+  const { data, error } = await sb().rpc('commission_on_travel')
+  fail(error)
+  return !!data
+}
+
+export async function saveCommissionOnTravel(on: boolean): Promise<void> {
+  if (!supabase) return
+  fail((await sb().rpc('admin_save_commission_on_travel', { p_on: on })).error)
+}
+
+/* ------------------------------------------------------------------ */
 /* Aviso antecipado aos parceiros (migração 0023)                      */
 /* ------------------------------------------------------------------ */
 

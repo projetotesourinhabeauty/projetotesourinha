@@ -37,6 +37,8 @@ const shared = [
   'data/points.ts',
   'components/shop.tsx',
   'data/shop.ts',
+  'data/cep.ts',
+  'components/cep-field.tsx',
   'data/imagery.ts',
   'assets/logo-emblema.webp',
   'assets/logo-emblema-brilho.webp',

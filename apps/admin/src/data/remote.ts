@@ -147,6 +147,8 @@ export async function loadAll(): Promise<DB> {
       commissionPercent: b.commission_percent == null ? null : Number(b.commission_percent),
       commissionAmount: b.commission_amount == null ? null : Number(b.commission_amount),
       commissionRule: b.commission_rule_name ?? null,
+      homeArea: b.place === 'domicilio' ? b.home_area ?? 'endereço do cliente' : null,
+      travelFee: b.travel_fee == null ? null : Number(b.travel_fee),
     }
   })
 

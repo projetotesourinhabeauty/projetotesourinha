@@ -8,7 +8,7 @@ import { findService } from '@/data/catalog';
 import { confirm } from '@/lib/confirm';
 import { formatDayLong, formatDuration, formatPrice } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
-import { callPhone, openWhatsApp } from '@/pro/contact';
+import { callPhone, openMaps, openWhatsApp } from '@/pro/contact';
 import { endTime, isPast } from '@/pro/time';
 import type { AppointmentStatus } from '@/pro/types';
 import { usePro } from '@/store/pro-store';
@@ -40,17 +40,21 @@ export default function AppointmentDetail() {
   const keep = Math.min(appt.depositAmount ?? 0, paid);
   const payText =
     appt.source !== 'app' || appt.paymentMethod !== 'mercadopago'
-      ? 'No local'
+      ? appt.atHome ? 'No atendimento' : 'No local'
       : appt.paymentStatus === 'aprovado' && deposit
         ? `Sinal pago · ${formatPrice(paid)}`
         : { pendente: 'Pelo app · aguardando', aprovado: `Pago pelo app · ${formatPrice(paid)}`, recusado: 'Pelo app · recusado', estornado: 'Devolvido ao cliente' }[appt.paymentStatus ?? 'pendente'];
   const paySub = !paidOnline
     ? undefined
     : deposit
-      ? `O sinal já está na sua conta do Mercado Pago. ${first} paga ${formatPrice(Math.max(appt.price - paid, 0))} no local.`
+      ? `O sinal já está na sua conta do Mercado Pago. ${first} paga ${formatPrice(Math.max(appt.price - paid, 0))} no atendimento.`
       : 'O valor já está na sua conta do Mercado Pago, com a comissão descontada.';
   const refundLabel = { pendente: 'em andamento', feito: 'feita', falhou: 'com problema: a Tesourinha vai acompanhar' }[appt.refundStatus ?? 'pendente'];
   const history = appointments.filter((a) => a.clientName === appt.clientName && a.id !== appt.id && a.status === 'concluido');
+
+  const place = appt.address;
+  const street = place && `${place.street}, ${place.number}`;
+  const cityLine = place && `${place.neighborhood ? `${place.neighborhood}, ` : ''}${place.city}/${place.state}`;
 
   const change = (status: AppointmentStatus) => {
     setStatus(appt.id, status);
@@ -91,7 +95,7 @@ export default function AppointmentDetail() {
                 key="comissao"
                 icon="pricetag-outline"
                 title={`Comissão Tesourinha (${appt.commissionPercent.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%)`}
-                subtitle="Taxa gravada no momento da reserva"
+                subtitle={(appt.travelFee ?? 0) > 0 ? (appt.commissionOnTravel ? 'Sobre o serviço e o deslocamento' : 'Só sobre o serviço, sem o deslocamento') : 'Taxa gravada no momento da reserva'}
                 value={`− ${formatPrice(appt.commissionAmount ?? 0)}`}
               />,
               <ListRow key="liquido" icon="wallet-outline" title="Você recebe" value={formatPrice(appt.price - (appt.commissionAmount ?? 0))} />,
@@ -110,6 +114,21 @@ export default function AppointmentDetail() {
           )}
           {appt.notes ? <ListRow icon="document-text-outline" title="Observações" subtitle={appt.notes} /> : null}
         </ListGroup>
+
+        {appt.atHome && (
+          <ListGroup
+            title="Atendimento a domicílio"
+            footer={place ? 'Use o endereço só para este atendimento. Ele some do app 2 dias depois.' : open ? 'O endereço completo aparece aqui quando o pagamento da reserva for confirmado.' : undefined}>
+            <ListRow
+              icon="location-outline"
+              title={street ? [street, place?.complement].filter(Boolean).join(' · ') : appt.homeArea ?? 'Endereço do cliente'}
+              subtitle={place ? `${cityLine} · CEP ${place.cep.replace(/^(\d{5})/, '$1-')}` : undefined}
+              onPress={street ? () => openMaps(`${street}, ${cityLine}, ${place!.cep}`) : undefined}
+            />
+            {place?.reference ? <ListRow icon="information-circle-outline" title="Referência" subtitle={place.reference} /> : null}
+            <ListRow icon="navigate-outline" title="Deslocamento" subtitle={`Cerca de ${appt.distanceKm ?? '?'} km · ${appt.travelMin ?? 0} min bloqueados antes e depois`} value={formatPrice(appt.travelFee ?? 0)} />
+          </ListGroup>
+        )}
 
         <ListGroup title="Histórico com você" footer={history.length ? undefined : 'Primeiro atendimento registrado com esta cliente.'}>
           <ListRow icon="repeat-outline" title="Atendimentos concluídos" value={String(history.length)} />

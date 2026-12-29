@@ -72,8 +72,10 @@ export default function BookingSuccess() {
               <View style={{ height: 1, backgroundColor: colors.separator }} />
               {[
                 ['calendar-outline', formatDayLong(booking.date)],
-                ['time-outline', `${booking.time} · ${formatDuration(service.durationMin)}`],
-                ['location-outline', pro.neighborhood],
+                ['time-outline', `${booking.time} · ${formatDuration(booking.durationMin ?? service.durationMin)}`],
+                booking.place === 'domicilio'
+                  ? ['home-outline', `A domicílio · ${booking.homeArea}${booking.travelFee ? ` · deslocamento ${formatPrice(booking.travelFee)}` : ''}`]
+                  : ['location-outline', pro.neighborhood],
                 ['cash-outline', payLine],
               ].map(([icon, label]) => (
                 <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

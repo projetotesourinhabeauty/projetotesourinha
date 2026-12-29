@@ -1,5 +1,5 @@
 import type {
-  Booking, BookingStatus, Course, CourseLevel, IconName, Job, JobType, Professional, Resume, Review, Service, UserProfile,
+  Booking, BookingStatus, Course, CourseLevel, IconName, Job, JobType, Professional, Resume, Review, Service, ServiceOffer, UserProfile,
 } from './types';
 
 /** Conversões entre as linhas do Supabase (snake_case) e os tipos do app. Funções puras, fáceis de testar. */
@@ -13,6 +13,8 @@ export function colorFor(seed: string) {
 }
 
 type Row = Record<string, any>;
+
+const num = (v: unknown) => (v == null ? undefined : Number(v));
 
 export const toService = (r: Row): Service => ({
   id: r.id,
@@ -46,9 +48,15 @@ export function slotsBetween(start: string, end: string, slotMinutes: number): s
   return out;
 }
 
+export const toOffer = (r: Row): ServiceOffer => ({
+  price: num(r.price),
+  durationMin: num(r.duration_min),
+  place: r.place ?? 'local',
+});
+
 export function toProfessional(
   r: Row,
-  opts: { serviceIds: string[]; hours: Row[]; reviews: Row[] },
+  opts: { serviceIds: string[]; hours: Row[]; reviews: Row[]; offers?: Row[] },
 ): Professional {
   const byDay: Record<number, string[]> = {};
   for (const h of opts.hours) {
@@ -75,6 +83,8 @@ export function toProfessional(
     workingHours: all,
     hoursByWeekday: byDay,
     reviews: opts.reviews.map(toReview).sort((a, b) => b.date.localeCompare(a.date)),
+    offers: opts.offers && Object.fromEntries(opts.offers.map((o) => [o.service_id, toOffer(o)])),
+    homeService: !!r.home_service,
   };
 }
 
@@ -154,8 +164,6 @@ export function fromStartsAt(iso: string): { date: string; time: string } {
   return { date: s.slice(0, 10), time: s.slice(11, 16) };
 }
 
-const num = (v: unknown) => (v == null ? undefined : Number(v));
-
 export const toBooking = (r: Row): Booking => {
   const { date, time } = fromStartsAt(r.starts_at);
   const status: BookingStatus = r.status === 'cancelado' || r.status === 'nao_compareceu' ? 'cancelado' : r.status === 'concluido' ? 'concluido' : 'confirmado';
@@ -181,8 +189,31 @@ export const toBooking = (r: Row): Booking => {
     retainedAmount: num(r.retained_amount),
     refundAmount: num(r.refund_amount),
     refundStatus: r.refund_status ?? undefined,
+    durationMin: num(r.duration_min),
+    place: r.place === 'domicilio' ? 'domicilio' : 'local',
+    addressId: r.address_id ?? undefined,
+    travelFee: num(r.travel_fee),
+    homeArea: r.home_area ?? undefined,
   };
 };
+
+/** "09:30" -> 570 */
+export const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** Intervalo ocupado, em minutos desde a meia-noite do dia pedido (pode começar antes ou passar dela). */
+export type BusyRange = [start: number, end: number];
+
+export function toBusyRange(startsAt: string, durationMin: number, day: string): BusyRange {
+  const start = Math.round((new Date(startsAt).getTime() - new Date(toStartsAt(day, '00:00')).getTime()) / 60_000);
+  return [start, start + durationMin];
+}
+
+/** O atendimento (com o trajeto antes e depois) bate com algum intervalo ocupado? Mesma conta do banco. */
+export function overlapsBusy(time: string, durationMin: number, busy: BusyRange[], travelMin = 0) {
+  const from = minutesOf(time) - travelMin;
+  const to = minutesOf(time) + durationMin + travelMin;
+  return busy.some(([s, e]) => from < e && to > s);
+}
 
 /** Dia da semana (0 = domingo) de uma data YYYY-MM-DD. */
 export const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();

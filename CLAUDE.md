@@ -17,7 +17,7 @@ Marketplace de beleza e cuidados pessoais ligado à Associação Tesourinha: cli
 | `apps/admin` | Painel web da equipe Tesourinha e dos professores | React + Vite |
 | `apps/landing` | Site institucional | Vite |
 | `supabase/migrations` | Banco: tabelas, RLS, gatilhos, funções (`NNNN_descricao.sql`) | Postgres 17 |
-| `supabase/functions` | Edge Functions `enviar-push`, `mp-pagar`, `mp-webhook`, `mp-conectar`, `mp-testar`, `mp-devolver` (código comum em `_shared/mp.ts`) | Deno |
+| `supabase/functions` | Edge Functions `enviar-push`, `mp-pagar`, `mp-webhook`, `mp-conectar`, `mp-testar`, `mp-devolver`, `cep` (código comum em `_shared/mp.ts`) | Deno |
 | `supabase/tests` | Testes de segurança do banco em PGlite, sem Docker | Node |
 | `scripts/build-vercel.mjs` | Monta o site único: `/`, `/app`, `/profissional`, `/admin` (PWA) | Node |
 
@@ -73,6 +73,7 @@ node scripts/build-vercel.mjs           # saída em dist/
 - Arquivos privados saem por link assinado. O bucket `materiais` é privado desde a 0017: use `materialUrl` (`apps/mobile/src/lib/materials.ts`) e `materialLink` (`apps/admin/src/data/academic.ts`).
 - `enviar-push` e `mp-devolver` só atendem chamadas do banco: use `private.call_function`, que manda o segredo `x-tesourinha-secret`.
 - Views em `public` sempre com `security_invoker = true`. Dado mínimo que precise atravessar o RLS sai de função no schema `leitura`.
+- Endereço completo do cliente (`booking_addresses`) só aparece para o profissional com a reserva garantida. A posição no mapa vem do CEP, gravada pela função `cep`; o app nunca envia coordenadas, distância ou taxa.
 - Segredos nunca vão para o repositório. As credenciais do Mercado Pago (Access Token, Client Secret) são gravadas pelo admin no painel (tela Pagamentos) e ficam no Vault do Supabase; só funções `service_role` as leem, e a API nunca devolve o valor. Tokens dos profissionais (OAuth) também ficam no Vault. `SITE_URL` e, como reserva, `MP_ACCESS_TOKEN` ficam nos segredos das Edge Functions.
 
 ## Variáveis de ambiente

@@ -2,15 +2,18 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Stepper } from '@/components/pro';
+import { Segmented, Stepper } from '@/components/pro';
 import { BottomBar, Screen, ScreenHeader, Sheet } from '@/components/screen';
 import { Button, Card, EmptyState, Field, IconTile, Text } from '@/components/ui';
 import { findService } from '@/data/catalog';
+import type { ServicePlace } from '@/data/types';
 import { confirm } from '@/lib/confirm';
 import { formatDuration, formatPrice } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { usePro } from '@/store/pro-store';
 import { colors, spacing } from '@/theme';
+
+const PLACES = [['local', 'No local'], ['domicilio', 'A domicílio'], ['ambos', 'Os dois']] as const;
 
 export default function ServiceEdit() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,6 +22,8 @@ export default function ServiceEdit() {
   const offer = offers(id);
   const [price, setPrice] = useState(offer ? String(offer.price) : '');
   const [duration, setDuration] = useState(offer?.durationMin ?? service?.durationMin ?? 60);
+
+  const [place, setPlace] = useState<ServicePlace>(offer?.place ?? 'local');
 
   if (!service || !offer) {
     return (
@@ -35,7 +40,7 @@ export default function ServiceEdit() {
   const bump = (delta: number) => setPrice(String(Math.max(0, Math.round(priceNum + delta))));
 
   const save = () => {
-    updateService(id, { price: priceNum, durationMin: duration });
+    updateService(id, { price: priceNum, durationMin: duration, place });
     haptic.success();
     router.back();
   };
@@ -74,6 +79,19 @@ export default function ServiceEdit() {
           />
           <Text variant="caption" color={colors.textSecondary} align="center">A agenda reserva esse tempo a cada atendimento.</Text>
         </Card>
+
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="headline">Onde você atende</Text>
+          <Segmented options={PLACES} value={place} onChange={setPlace} />
+          {place !== 'local' && (
+            <>
+              <Text variant="footnote" color={colors.textSecondary}>
+                O cliente só consegue marcar a domicílio com o atendimento a domicílio ligado no seu perfil. A taxa de deslocamento é somada ao preço.
+              </Text>
+              <Button title="Configurar raio e taxa" variant="outline" size="sm" icon="navigate-outline" onPress={() => router.push('/home-service')} />
+            </>
+          )}
+        </View>
 
         <Button
           title="Deixar de oferecer"
