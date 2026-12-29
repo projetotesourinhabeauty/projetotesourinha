@@ -118,6 +118,8 @@ export function demoState(email: string): ProState {
     role: ana.role,
     bio: ana.bio,
     neighborhood: ana.neighborhood,
+    city: 'São Paulo',
+    state: 'SP',
     yearsExperience: ana.yearsExperience,
     tesourinhaAlumni: ana.tesourinhaAlumni,
     categoryIds: ana.categoryIds,

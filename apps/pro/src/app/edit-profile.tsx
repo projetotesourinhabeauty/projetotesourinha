@@ -90,6 +90,9 @@ export default function EditProfile() {
               <Field label="Anos de exp." value={years} onChangeText={setYears} keyboardType="number-pad" maxLength={2} />
             </View>
           </View>
+          <Text variant="footnote" color={colors.textSecondary} style={{ marginLeft: 4 }}>
+            Cidade: {profile.city ? `${profile.city} - ${profile.state}` : 'não informada'}. Para mudar, fale com a equipe Tesourinha.
+          </Text>
           <Field
             label="Apresentação"
             placeholder="Conte sua experiência, técnicas preferidas e o que torna seu atendimento especial."

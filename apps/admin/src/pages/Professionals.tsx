@@ -2,6 +2,7 @@ import { Award, Pencil, Plus, Star } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { Avatar, Badge, Drawer, Field, ImageUpload, PageHeader, SearchInput, Switch, useToast } from '../components/ui'
+import { UFS } from '../data/commission'
 import { useStore, type AdminProfessional } from '../data/store'
 import { categories } from '@shared/catalog'
 import type { CategoryId } from '@shared/types'
@@ -16,6 +17,8 @@ const blank = (): AdminProfessional => ({
   reviewsCount: 0,
   distanceKm: 0,
   neighborhood: '',
+  city: '',
+  state: 'SP',
   bio: '',
   yearsExperience: 1,
   tesourinhaAlumni: true,
@@ -33,13 +36,14 @@ export default function Professionals() {
 
   const rows = useMemo(() => {
     const query = q.trim().toLowerCase()
-    return db.professionals.filter((p) => !query || `${p.name} ${p.role} ${p.neighborhood}`.toLowerCase().includes(query))
+    return db.professionals.filter((p) => !query || `${p.name} ${p.role} ${p.neighborhood} ${p.city ?? ''}`.toLowerCase().includes(query))
   }, [db, q])
 
   const count = (id: string) => db.bookings.filter((b) => b.professionalId === id && b.status !== 'cancelado').length
 
   const save = () => {
     if (!edit || !edit.name.trim()) return
+    if (edit.city?.trim() && !edit.state) return toast('Escolha o estado da cidade')
     upsert('professionals', edit)
     toast('Profissional salvo')
     setEdit(null)
@@ -52,7 +56,7 @@ export default function Professionals() {
       </PageHeader>
       <div className="card">
         <div className="toolbar">
-          <SearchInput value={q} onChange={setQ} placeholder="Buscar por nome, função ou bairro" />
+          <SearchInput value={q} onChange={setQ} placeholder="Buscar por nome, função, bairro ou cidade" />
         </div>
         <div className="table-wrap">
           <table>
@@ -76,7 +80,8 @@ export default function Professionals() {
                         <div className="t" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           {p.name} {p.tesourinhaAlumni && <Award size={14} color="#FF6A13" />}
                         </div>
-                        <div className="s">{p.role} · {p.neighborhood}</div>
+                        <div className="s">{p.role} · {p.neighborhood}{p.city ? ` · ${p.city} - ${p.state}` : ' · sem cidade'}</div>
+                        {p.alumniClaimed && !p.tesourinhaAlumni && <Badge tone="orange">Diz ser formado(a): conferir</Badge>}
                       </div>
                     </div>
                   </td>
@@ -128,6 +133,15 @@ export default function Professionals() {
               <Field label="Função"><input value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })} placeholder="Ex.: Cabeleireira" /></Field>
               <Field label="Bairro"><input value={edit.neighborhood} onChange={(e) => setEdit({ ...edit, neighborhood: e.target.value })} placeholder="Ex.: Santo Amaro, SP" /></Field>
             </div>
+            <div className="fields-2">
+              <Field label="Cidade"><input value={edit.city ?? ''} onChange={(e) => setEdit({ ...edit, city: e.target.value })} placeholder="Ex.: São Paulo" /></Field>
+              <Field label="Estado">
+                <select value={edit.state ?? ''} onChange={(e) => setEdit({ ...edit, state: e.target.value })}>
+                  <option value="">Escolha…</option>
+                  {UFS.map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </Field>
+            </div>
             <Field label="Especialidades">
               <div className="chips">
                 {categories.map((c) => {
@@ -162,6 +176,10 @@ export default function Professionals() {
               Formado(a) pela Associação Tesourinha
               <Switch on={edit.tesourinhaAlumni} onChange={(v) => setEdit({ ...edit, tesourinhaAlumni: v })} />
             </div>
+            <p className="muted" style={{ fontSize: 12.5, margin: '-6px 0 0' }}>
+              {edit.alumniClaimed && !edit.tesourinhaAlumni ? 'Declarou no cadastro que fez curso na Tesourinha. Confira antes de ligar. ' : ''}
+              Cidade e selo podem mudar a comissão (campanhas por cidade e desconto para formados).
+            </p>
             <div className="check-row">
               Visível no app
               <Switch on={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} />

@@ -64,7 +64,7 @@ export default function Commission() {
   const percents = (rates ?? []).map((r) => r.percent);
   const min = percents.length ? Math.min(...percents) : 0;
   const max = percents.length ? Math.max(...percents) : 0;
-  const campaign = (rates ?? []).find((r) => r.ruleKind === 'campanha');
+  const special = (rates ?? []).find((r) => r.ruleKind === 'campanha' || r.ruleKind === 'beneficio');
   const upcoming = notices.filter((n) => Date.parse(n.effectiveAt) > now).sort((a, b) => a.effectiveAt.localeCompare(b.effectiveAt));
   const past = notices.filter((n) => Date.parse(n.effectiveAt) <= now);
 
@@ -82,9 +82,9 @@ export default function Commission() {
             <Card style={{ gap: spacing.xs }}>
               <Text variant="footnote" color={colors.textSecondary}>Sua comissão hoje</Text>
               <Text variant="largeTitle">{min === max ? formatPercent(max) : `${formatPercent(min)} a ${formatPercent(max)}`}</Text>
-              {campaign ? (
+              {special ? (
                 <Text variant="footnote" color={colors.textSecondary}>
-                  Campanha "{campaign.ruleName}"{campaign.endsAt ? ` até ${day(campaign.endsAt)}` : ''}
+                  {special.ruleKind === 'beneficio' ? 'Benefício' : 'Campanha'} "{special.ruleName}"{special.endsAt ? ` até ${day(special.endsAt)}` : ''}
                 </Text>
               ) : (
                 <Text variant="footnote" color={colors.textSecondary}>Vale para reservas feitas agora. Reservas já feitas mantêm a taxa de quando foram marcadas.</Text>
@@ -113,7 +113,7 @@ export default function Commission() {
                   {rates.map((r) => {
                     const svc = findService(r.serviceId);
                     const cap = r.maxAmount != null ? ` · teto ${formatPrice(r.maxAmount)}` : '';
-                    const until = r.ruleKind === 'campanha' && r.endsAt ? ` até ${day(r.endsAt)}` : '';
+                    const until = r.ruleKind !== 'regra' && r.endsAt ? ` até ${day(r.endsAt)}` : '';
                     return (
                       <ListRow
                         key={r.serviceId}

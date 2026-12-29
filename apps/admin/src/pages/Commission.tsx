@@ -1,10 +1,11 @@
-import { BadgePercent, BellRing, CalendarClock, Handshake, Megaphone, Plus } from 'lucide-react'
+import { BadgePercent, BellRing, CalendarClock, GraduationCap, Handshake, Megaphone, Plus, Sprout } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { categories } from '@shared/catalog'
 
 import { Badge, Drawer, Field, PageHeader, Segmented, Switch, useToast, type Tone } from '../components/ui'
 import {
+  UFS,
   VERTICALS,
   brl,
   changeLabel,
@@ -46,18 +47,23 @@ const STATUS: Record<Status, { label: string; tone: Tone }> = {
 const SCOPES: { value: Scope; label: string }[] = [
   { value: 'global', label: 'Toda a plataforma' },
   { value: 'vertical', label: 'Uma vertical' },
+  { value: 'cidade', label: 'Uma cidade' },
   { value: 'categoria', label: 'Uma categoria' },
   { value: 'parceiro', label: 'Um profissional' },
 ]
-const ORDER: Record<Scope, number> = { global: 0, vertical: 1, categoria: 2, parceiro: 3 }
+const ORDER: Record<Scope, number> = { global: 0, vertical: 1, cidade: 2, categoria: 3, parceiro: 4, novos: 5, formados: 6 }
+const KIND_NAME: Record<Kind, string> = { regra: 'regra', campanha: 'campanha', beneficio: 'benefício' }
 
-type Tab = 'regras' | 'campanhas' | 'avisos' | 'historico'
+type Tab = 'regras' | 'campanhas' | 'beneficios' | 'avisos' | 'historico'
 
 /** Alvo de uma regra, em português. Aceita a regra do painel ou a linha crua da auditoria. */
 function useTargetLabel() {
   const { db } = useStore()
   return useCallback(
-    (scope: Scope, vertical: string | null, categoryId: string | null, professionalId: string | null) => {
+    (scope: Scope, vertical: string | null, categoryId: string | null, professionalId: string | null, city?: string | null, state?: string | null, days?: number | null) => {
+      if (scope === 'cidade') return `Cidade ${city} - ${state}`
+      if (scope === 'formados') return 'Formados pela Tesourinha'
+      if (scope === 'novos') return `Parceiros novos (${days} dias desde a aprovação)`
       if (scope === 'vertical') return `Vertical ${VERTICALS.find((v) => v.value === vertical)?.label ?? vertical}`
       if (scope === 'categoria') return `Categoria ${categories.find((c) => c.id === categoryId)?.name ?? categoryId}`
       if (scope === 'parceiro') return db.professionals.find((p) => p.id === professionalId)?.name ?? 'Profissional removido'
@@ -73,6 +79,15 @@ const period = (r: CommissionRule) => {
   return r.endsAt ? `${from} até ${when(r.endsAt)}` : from
 }
 
+/** Benefício novo, com valores de partida que o admin ajusta. */
+const blankBenefit = (scope: 'novos' | 'formados'): RuleInput => ({
+  ...blank('beneficio'),
+  scope,
+  name: scope === 'novos' ? 'Boas-vindas' : 'Formados Tesourinha',
+  percent: scope === 'novos' ? 0 : 5,
+  welcomeDays: scope === 'novos' ? 60 : null,
+})
+
 const blank = (kind: Kind): RuleInput => {
   const start = new Date()
   start.setMinutes(0, 0, 0)
@@ -87,6 +102,9 @@ const blank = (kind: Kind): RuleInput => {
     vertical: null,
     categoryId: null,
     professionalId: null,
+    city: null,
+    state: null,
+    welcomeDays: null,
     percent: 0,
     maxAmount: null,
     startsAt: kind === 'campanha' ? start.toISOString() : null,
@@ -135,7 +153,7 @@ export default function Commission() {
   const deals = live.filter((r) => r.scope === 'parceiro' && r.kind === 'regra').length
 
   const list = useMemo(() => {
-    const kind: Kind = tab === 'campanhas' ? 'campanha' : 'regra'
+    const kind: Kind = tab === 'campanhas' ? 'campanha' : tab === 'beneficios' ? 'beneficio' : 'regra'
     return all
       .filter((r) => r.kind === kind)
       .sort((a, b) =>
@@ -182,6 +200,7 @@ export default function Commission() {
           options={[
             { value: 'regras', label: 'Regras fixas' },
             { value: 'campanhas', label: 'Campanhas' },
+            { value: 'beneficios', label: 'Benefícios' },
             { value: 'avisos', label: 'Avisos aos parceiros' },
             { value: 'historico', label: 'Histórico' },
           ]}
@@ -202,12 +221,22 @@ export default function Commission() {
         />
       ) : (
         <>
+          {tab === 'beneficios' && (
+            <div className="grid two" style={{ marginBottom: 18 }}>
+              <BenefitCard icon={<Sprout size={18} />} title="Boas-vindas" button="Criar boas-vindas" onCreate={() => setEdit(blankBenefit('novos'))}>
+                Taxa menor ou zero para parceiros novos. O prazo conta da aprovação de cada um, e ele é lembrado 7 dias antes de acabar.
+              </BenefitCard>
+              <BenefitCard icon={<GraduationCap size={18} />} title="Formados pela Tesourinha" button="Criar desconto" onCreate={() => setEdit(blankBenefit('formados'))}>
+                Taxa menor para quem tem o selo de formado(a). O selo entra sozinho ao concluir um curso, ou quando você confirma em Profissionais.
+              </BenefitCard>
+            </div>
+          )}
           <div className="card">
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>{tab === 'campanhas' ? 'Campanha' : 'Regra'}</th>
+                    <th>{tab === 'campanhas' ? 'Campanha' : tab === 'beneficios' ? 'Benefício' : 'Regra'}</th>
                     <th>Vale para</th>
                     <th className="right">Taxa</th>
                     <th>Período</th>
@@ -225,7 +254,7 @@ export default function Commission() {
                           <div className="t" style={{ fontWeight: 600 }}>{r.name}</div>
                           {r.notes && <div className="muted" style={{ fontSize: 12.5 }}>{r.notes}</div>}
                         </td>
-                        <td className="muted">{target(r.scope, r.vertical, r.categoryId, r.professionalId)}</td>
+                        <td className="muted">{target(r.scope, r.vertical, r.categoryId, r.professionalId, r.city, r.state, r.welcomeDays)}</td>
                         <td className="right" style={{ whiteSpace: 'nowrap' }}>
                           <strong>{pct(r.percent)}</strong>
                           {r.maxAmount != null && <div className="muted" style={{ fontSize: 12.5 }}>teto {brl(r.maxAmount)}</div>}
@@ -241,7 +270,7 @@ export default function Commission() {
               </table>
               {rules && list.length === 0 && (
                 <div className="empty">
-                  {tab === 'campanhas' ? 'Nenhuma campanha ainda. Crie uma para dar taxa reduzida ou zero por um período.' : 'Nenhuma regra fixa.'}
+                  {tab === 'campanhas' ? 'Nenhuma campanha ainda. Crie uma para dar taxa reduzida ou zero por um período.' : tab === 'beneficios' ? 'Nenhum benefício ligado. Crie um acima.' : 'Nenhuma regra fixa.'}
                 </div>
               )}
               {!rules && !error && <div className="empty">Carregando…</div>}
@@ -254,7 +283,8 @@ export default function Commission() {
               <h3 style={{ margin: '0 0 10px', fontSize: 17 }}>Como a taxa é escolhida</h3>
               <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.6, fontSize: 14 }}>
                 <li><strong>Campanha em vigor</strong> vence qualquer regra fixa. Se duas valem ao mesmo tempo, vale a mais específica; empate, a de menor taxa.</li>
-                <li>Sem campanha, vale a <strong>regra fixa mais específica</strong>: profissional, depois categoria, depois vertical, depois a padrão da plataforma.</li>
+                <li>Sem campanha, vale a <strong>regra fixa mais específica</strong>: profissional, depois categoria, cidade, vertical e a padrão da plataforma.</li>
+                <li><strong>Benefícios</strong> (boas-vindas e formados) só entram quando deixam a comissão menor. Nunca encarecem.</li>
                 <li>A taxa fica <strong>gravada na reserva</strong>. Mudar uma regra só afeta reservas novas.</li>
                 <li>Encaixes lançados pelo profissional são pagos por fora e <strong>não têm comissão</strong>.</li>
               </ol>
@@ -279,6 +309,16 @@ export default function Commission() {
         />
       )}
     </>
+  )
+}
+
+function BenefitCard({ icon, title, button, onCreate, children }: { icon: ReactNode; title: string; button: string; onCreate: () => void; children: ReactNode }) {
+  return (
+    <div className="card card-pad">
+      <h3 style={{ margin: '0 0 6px', fontSize: 17, display: 'flex', alignItems: 'center', gap: 8 }}>{icon} {title}</h3>
+      <p className="muted" style={{ fontSize: 13.5, margin: '0 0 12px', lineHeight: 1.5 }}>{children}</p>
+      <button className="btn" onClick={onCreate}><Plus size={16} /> {button}</button>
+    </div>
   )
 }
 
@@ -311,6 +351,8 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
   }
   const isNew = !f.id
   const campaign = f.kind === 'campanha'
+  const benefit = f.kind === 'beneficio'
+  const cities = useMemo(() => [...new Set(db.professionals.map((p) => p.city).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [db.professionals])
   const raising = !!original && statusOf(original) === 'em vigor' && f.percent > original.percent
 
   const submit = async () => {
@@ -328,7 +370,7 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
         }
       }
       await saveRule(f)
-      onDone(isNew ? (campaign ? 'Campanha criada' : 'Regra criada') : 'Alterações salvas')
+      onDone(isNew ? (campaign ? 'Campanha criada' : benefit ? 'Benefício criado' : 'Regra criada') : 'Alterações salvas')
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -354,7 +396,7 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
     }
     try {
       await deleteRule(f.id)
-      onDone('Regra excluída')
+      onDone(campaign ? 'Campanha excluída' : benefit ? 'Benefício excluído' : 'Regra excluída')
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
       setSaving(false)
@@ -363,7 +405,7 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
 
   return (
     <Drawer
-      title={isNew ? (campaign ? 'Nova campanha' : 'Nova regra') : `Editar ${campaign ? 'campanha' : 'regra'}`}
+      title={isNew ? (campaign ? 'Nova campanha' : benefit ? 'Novo benefício' : 'Nova regra') : `Editar ${KIND_NAME[f.kind]}`}
       open
       onClose={onClose}
       footer={
@@ -376,7 +418,7 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
         </>
       }>
       <>
-        {isNew && (
+        {isNew && !benefit && (
           <Segmented<Kind>
             value={f.kind}
             onChange={(k) => set(k === 'campanha' && !f.startsAt ? { kind: k, startsAt: blank('campanha').startsAt, endsAt: blank('campanha').endsAt } : { kind: k })}
@@ -386,11 +428,36 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
         <Field label="Nome">
           <input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={campaign ? 'Ex.: Semana sem taxa' : 'Ex.: Acordo Studio Bella'} autoFocus />
         </Field>
-        <Field label="Vale para">
-          <select value={f.scope} onChange={(e) => set({ scope: e.target.value as Scope })}>
-            {SCOPES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
-        </Field>
+        {benefit ? (
+          <p className="muted" style={{ fontSize: 13.5, margin: 0, lineHeight: 1.5 }}>
+            Vale para {f.scope === 'novos' ? 'parceiros recém-aprovados, contando da data de aprovação de cada um' : 'profissionais com o selo de formado(a) pela Tesourinha'}, e só quando deixa a comissão menor.
+          </p>
+        ) : (
+          <Field label="Vale para">
+            <select value={f.scope} onChange={(e) => set({ scope: e.target.value as Scope })}>
+              {SCOPES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </Field>
+        )}
+        {f.scope === 'novos' && (
+          <Field label="Duração (dias desde a aprovação)">
+            <input type="number" min={1} max={365} step={1} value={f.welcomeDays ?? ''} onChange={(e) => set({ welcomeDays: e.target.value === '' ? null : Number(e.target.value) })} />
+          </Field>
+        )}
+        {f.scope === 'cidade' && (
+          <div className="fields-2">
+            <Field label="Cidade">
+              <input list="cidades" value={f.city ?? ''} onChange={(e) => set({ city: e.target.value || null })} placeholder="Ex.: São Paulo" />
+              <datalist id="cidades">{cities.map((c) => <option key={c} value={c} />)}</datalist>
+            </Field>
+            <Field label="Estado">
+              <select value={f.state ?? ''} onChange={(e) => set({ state: e.target.value || null })}>
+                <option value="">Escolha…</option>
+                {UFS.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </Field>
+          </div>
+        )}
         {f.scope === 'vertical' && (
           <Field label="Vertical">
             <select value={f.vertical ?? ''} onChange={(e) => set({ vertical: (e.target.value || null) as RuleInput['vertical'] })}>
@@ -434,7 +501,9 @@ function RuleDrawer({ value, original, onClose, onDone }: { value: RuleInput; or
         <p className="muted" style={{ fontSize: 12.5, margin: '-6px 0 0' }}>
           {campaign
             ? 'Vale para reservas feitas entre o início e o fim, mesmo que o atendimento seja depois.'
-            : 'Sem data de início, vale a partir de agora. Use uma data futura para agendar uma mudança.'}
+            : benefit
+              ? 'Datas opcionais: use para ligar ou encerrar o benefício num dia certo.'
+              : 'Sem data de início, vale a partir de agora. Use uma data futura para agendar uma mudança.'}
         </p>
         <Field label="Observação (opcional)">
           <input value={f.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Ex.: combinado em reunião de 10/01" />
@@ -474,7 +543,9 @@ function Simulator() {
     setResult(null)
     if (!pro || !service) return setErr('Escolha o profissional e o serviço.')
     try {
-      setResult(await preview(pro.id, service.id, at ? new Date(at) : new Date(), { categoryId: service.categoryId, vertical: 'beleza' }))
+      setResult(await preview(pro.id, service.id, at ? new Date(at) : new Date(), {
+        categoryId: service.categoryId, vertical: 'beleza', price: service.priceFrom, city: pro.city, state: pro.state, alumni: pro.tesourinhaAlumni, approvedAt: pro.approvedAt,
+      }))
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     }
@@ -676,6 +747,7 @@ const FIELDS: [string, string][] = [
   ['name', 'nome'],
   ['percent', 'taxa'],
   ['max_amount', 'teto'],
+  ['welcome_days', 'prazo em dias'],
   ['starts_at', 'início'],
   ['ends_at', 'fim'],
   ['active', 'ativa'],
@@ -692,10 +764,10 @@ function History({ entries }: { entries: AuditEntry[] }) {
     if (k === 'active') return v ? 'sim' : 'não'
     return String(v)
   }
-  const targetOf = (r: Record<string, any>) => target(r.scope, r.vertical, r.category_id, r.professional_id)
+  const targetOf = (r: Record<string, any>) => target(r.scope, r.vertical, r.category_id, r.professional_id, r.city, r.state, r.welcome_days)
 
   const describe = (e: AuditEntry): ReactNode => {
-    if (e.action === 'criou' && e.after) return <>Criou {e.after.kind === 'campanha' ? 'a campanha' : 'a regra'} <strong>{e.after.name}</strong>: {pct(Number(e.after.percent))} para {targetOf(e.after).toLowerCase()}</>
+    if (e.action === 'criou' && e.after) return <>Criou {e.after.kind === 'campanha' ? 'a campanha' : e.after.kind === 'beneficio' ? 'o benefício' : 'a regra'} <strong>{e.after.name}</strong>: {pct(Number(e.after.percent))} para {targetOf(e.after).toLowerCase()}</>
     if (e.action === 'apagou' && e.before) return <>Excluiu <strong>{e.before.name}</strong> ({pct(Number(e.before.percent))}, {targetOf(e.before).toLowerCase()})</>
     if (!e.before || !e.after) return 'Alteração'
     const b = e.before

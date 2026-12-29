@@ -61,6 +61,10 @@ export async function loadAll(): Promise<DB> {
       .filter((r) => r.professional_id === p.id)
       .map((r) => ({ id: r.id, author: r.author_name ?? 'Cliente', rating: r.rating, comment: r.comment ?? '', date: String(r.created_at).slice(0, 10) })),
     active: !!p.active && p.status === 'aprovado',
+    city: p.city ?? '',
+    state: p.state ?? '',
+    alumniClaimed: !!p.alumni_claimed,
+    approvedAt: p.approved_at ?? undefined,
   }))
 
   const services: AdminService[] = svcs!.map((s) => ({
@@ -161,6 +165,7 @@ function toRow(c: keyof DB, item: any): Row | null {
     case 'professionals':
       return {
         name: item.name, role: item.role, bio: item.bio, neighborhood: item.neighborhood,
+        city: item.city?.trim() || null, state: item.city?.trim() ? item.state || null : null,
         years_experience: item.yearsExperience, tesourinha_alumni: item.tesourinhaAlumni,
         category_ids: item.categoryIds as CategoryId[], active: item.active,
         avatar_url: item.imageUrl ?? null,

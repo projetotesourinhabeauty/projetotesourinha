@@ -8,7 +8,7 @@ export interface ServiceCommission {
   serviceId: string;
   price: number;
   ruleName: string;
-  ruleKind: 'regra' | 'campanha' | null;
+  ruleKind: 'regra' | 'campanha' | 'beneficio' | null;
   percent: number;
   maxAmount: number | null;
   endsAt: string | null;
@@ -38,7 +38,7 @@ export async function getMyCommission(): Promise<ServiceCommission[]> {
     serviceId: String(r.service_id),
     price: Number(r.price ?? 0),
     ruleName: String(r.rule_name ?? 'Sem regra cadastrada'),
-    ruleKind: r.rule_kind === 'campanha' || r.rule_kind === 'regra' ? r.rule_kind : null,
+    ruleKind: r.rule_kind === 'campanha' || r.rule_kind === 'regra' || r.rule_kind === 'beneficio' ? r.rule_kind : null,
     percent: Number(r.percent ?? 0),
     maxAmount: num(r.max_amount),
     endsAt: (r.ends_at as string | null) ?? null,

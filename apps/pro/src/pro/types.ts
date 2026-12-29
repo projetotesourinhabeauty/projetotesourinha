@@ -65,6 +65,9 @@ export interface ProProfile {
   role: string;
   bio: string;
   neighborhood: string;
+  /** Cidade e UF podem mudar a comissão: depois da aprovação, só a equipe altera. */
+  city: string;
+  state: string;
   yearsExperience: number;
   tesourinhaAlumni: boolean;
   categoryIds: CategoryId[];

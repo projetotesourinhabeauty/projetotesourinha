@@ -2,11 +2,11 @@ import { supabase } from './supabase'
 
 /**
  * Comissões no painel: regras fixas, campanhas com prazo, histórico de auditoria e simulador.
- * A regra que vale numa reserva é decidida no banco (migração 0019); `resolve` abaixo repete a
+ * A regra que vale numa reserva é decidida no banco (migrações 0019 e 0024); `resolve` abaixo repete a
  * mesma ordem só para o modo demonstração e para mostrar "qual vale agora" na tela.
  */
-export type Kind = 'regra' | 'campanha'
-export type Scope = 'global' | 'vertical' | 'categoria' | 'parceiro'
+export type Kind = 'regra' | 'campanha' | 'beneficio'
+export type Scope = 'global' | 'vertical' | 'cidade' | 'categoria' | 'parceiro' | 'formados' | 'novos'
 export type Vertical = 'beleza' | 'pet' | 'prive'
 
 export const VERTICALS: { value: Vertical; label: string }[] = [
@@ -14,6 +14,8 @@ export const VERTICALS: { value: Vertical; label: string }[] = [
   { value: 'pet', label: 'Pet Show' },
   { value: 'prive', label: 'Privé' },
 ]
+
+export const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']
 
 export interface CommissionRule {
   id: string
@@ -23,6 +25,10 @@ export interface CommissionRule {
   vertical: Vertical | null
   categoryId: string | null
   professionalId: string | null
+  city: string | null
+  state: string | null
+  /** Boas-vindas: dias desde a aprovação do parceiro. */
+  welcomeDays: number | null
   percent: number
   maxAmount: number | null
   startsAt: string | null
@@ -64,6 +70,9 @@ const fromRow = (r: Row): CommissionRule => ({
   vertical: r.vertical ?? null,
   categoryId: r.category_id ?? null,
   professionalId: r.professional_id ?? null,
+  city: r.city ?? null,
+  state: r.state ?? null,
+  welcomeDays: r.welcome_days ?? null,
   percent: Number(r.percent),
   maxAmount: r.max_amount == null ? null : Number(r.max_amount),
   startsAt: r.starts_at ?? null,
@@ -80,6 +89,9 @@ const toRow = (r: RuleInput): Row => ({
   vertical: r.scope === 'vertical' ? r.vertical : null,
   category_id: r.scope === 'categoria' ? r.categoryId : null,
   professional_id: r.scope === 'parceiro' ? r.professionalId : null,
+  city: r.scope === 'cidade' ? (r.city?.trim() ?? null) : null,
+  state: r.scope === 'cidade' ? r.state : null,
+  welcome_days: r.scope === 'novos' ? r.welcomeDays : null,
   percent: r.percent,
   max_amount: r.maxAmount,
   starts_at: r.startsAt,
@@ -102,6 +114,9 @@ const memory = {
       vertical: null,
       categoryId: null,
       professionalId: null,
+      city: null,
+      state: null,
+      welcomeDays: null,
       percent: 0,
       maxAmount: null,
       startsAt: null,
@@ -138,6 +153,8 @@ export function validate(r: RuleInput): string | null {
   if (r.scope === 'vertical' && !r.vertical) return 'Escolha a vertical.'
   if (r.scope === 'categoria' && !r.categoryId) return 'Escolha a categoria.'
   if (r.scope === 'parceiro' && !r.professionalId) return 'Escolha o profissional.'
+  if (r.scope === 'cidade' && ((r.city ?? '').trim().length < 2 || !r.state)) return 'Informe a cidade e o estado.'
+  if (r.scope === 'novos' && !(Number.isInteger(r.welcomeDays) && r.welcomeDays! >= 1 && r.welcomeDays! <= 365)) return 'O prazo de boas-vindas vai de 1 a 365 dias.'
   if (r.kind === 'campanha' && (!r.startsAt || !r.endsAt)) return 'Campanha precisa de início e fim.'
   if (r.startsAt && r.endsAt && new Date(r.endsAt) <= new Date(r.startsAt)) return 'O fim precisa ser depois do início.'
   return null
@@ -191,7 +208,7 @@ export async function preview(
   professionalId: string,
   serviceId: string,
   at: Date,
-  ctx: { categoryId: string; vertical: Vertical },
+  ctx: Omit<ResolveContext, 'professionalId'>,
 ): Promise<Preview> {
   if (!supabase) {
     const r = resolve(memory.rules, { professionalId, ...ctx }, at)
@@ -350,12 +367,27 @@ export function statusOf(r: CommissionRule, now = new Date()): Status {
   return 'em vigor'
 }
 
-const SPECIFICITY: Record<Scope, number> = { parceiro: 4, categoria: 3, vertical: 2, global: 1 }
+const SPECIFICITY: Record<Scope, number> = { parceiro: 5, categoria: 4, cidade: 3, vertical: 2, global: 1, formados: 0, novos: 0 }
 
-/** Mesma ordem da função commission_rule_for do banco. */
+export interface ResolveContext {
+  professionalId: string
+  categoryId: string
+  vertical: Vertical
+  price?: number
+  city?: string
+  state?: string
+  alumni?: boolean
+  approvedAt?: string
+}
+
+/** "São Paulo" e "sao  paulo" são a mesma cidade (mesma regra de city_key no banco). */
+const cityKey = (city?: string | null, state?: string | null) =>
+  city && state ? `${city.trim().replace(/\s+/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}|${state.toUpperCase()}` : null
+
+/** Mesma ordem da função commission_pick do banco. Benefício só vale quando deixa a comissão menor. */
 export function resolve(
   rules: CommissionRule[],
-  ctx: { professionalId: string; categoryId: string; vertical: Vertical },
+  ctx: ResolveContext,
   at = new Date(),
 ): CommissionRule | null {
   const valid = rules.filter(
@@ -364,7 +396,10 @@ export function resolve(
       (r.scope === 'global' ||
         (r.scope === 'vertical' && r.vertical === ctx.vertical) ||
         (r.scope === 'categoria' && r.categoryId === ctx.categoryId) ||
-        (r.scope === 'parceiro' && r.professionalId === ctx.professionalId)),
+        (r.scope === 'parceiro' && r.professionalId === ctx.professionalId) ||
+        (r.scope === 'cidade' && cityKey(r.city, r.state) !== null && cityKey(r.city, r.state) === cityKey(ctx.city, ctx.state)) ||
+        (r.scope === 'formados' && !!ctx.alumni) ||
+        (r.scope === 'novos' && !!ctx.approvedAt && at.getTime() < Date.parse(ctx.approvedAt) + (r.welcomeDays ?? 0) * 864e5)),
   )
   valid.sort(
     (a, b) =>
@@ -374,7 +409,11 @@ export function resolve(
       (b.startsAt ?? '').localeCompare(a.startsAt ?? '') ||
       0,
   )
-  return valid[0] ?? null
+  const base = valid.find((r) => r.kind !== 'beneficio')
+  if (!base) return null
+  const fee = (r: CommissionRule) => Math.min(((ctx.price ?? 100) * r.percent) / 100, r.maxAmount ?? Infinity)
+  const benefit = valid.filter((r) => r.kind === 'beneficio' && fee(r) < fee(base)).sort((a, b) => fee(a) - fee(b))[0]
+  return benefit ?? base
 }
 
 export const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
