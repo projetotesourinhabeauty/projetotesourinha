@@ -24,29 +24,14 @@ export function Logo({
   size = 'lg',
   tone = 'light',
   tagline = true,
-  layout = 'stacked',
 }: {
   size?: 'sm' | 'md' | 'lg';
   tone?: 'light' | 'dark';
   tagline?: boolean;
-  layout?: 'stacked' | 'inline';
 }) {
   const s = { sm: 0.55, md: 0.75, lg: 1 }[size];
   const main = tone === 'light' ? colors.white : colors.black;
   const sub = tone === 'light' ? colors.textOnDarkSecondary : colors.textSecondary;
-
-  if (layout === 'inline') {
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 * s }}>
-        <ScissorsMark size={64 * s} />
-        <View>
-          <Text style={{ fontSize: 26 * s, lineHeight: 30 * s, fontWeight: '800', letterSpacing: 0.5, color: main }}>TESOURINHA</Text>
-          <Text style={{ fontSize: 15 * s, lineHeight: 19 * s, fontWeight: '700', letterSpacing: 6 * s, color: colors.brand }}>BEAUTY</Text>
-          {tagline && <Text style={{ fontSize: 12 * s, marginTop: 2, color: sub }}>Beleza que transforma</Text>}
-        </View>
-      </View>
-    );
-  }
 
   return (
     <View style={{ alignItems: 'center' }}>

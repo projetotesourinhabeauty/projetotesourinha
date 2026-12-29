@@ -2,6 +2,7 @@ import { Camera, CheckCircle2, Loader2, Search, Trash2, X } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { initials } from '../data/store'
+import logo from '../shared/logo-horizontal.webp'
 
 export function ScissorsMark({ size = 36, color = '#FF6A13' }: { size?: number; color?: string }) {
   return (
@@ -18,11 +19,7 @@ export function ScissorsMark({ size = 36, color = '#FF6A13' }: { size?: number; 
 export function Brand() {
   return (
     <div className="brand">
-      <ScissorsMark size={38} />
-      <div>
-        <div className="brand-name">TESOURINHA</div>
-        <div className="brand-sub">BEAUTY</div>
-      </div>
+      <img src={logo} alt="Tesourinha Beauty" width={190} height={57} />
     </div>
   )
 }

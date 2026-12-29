@@ -22,6 +22,20 @@ export function Emblem({ width, style }: { width: number; style?: StyleProp<Imag
   );
 }
 
+const WIDE = require('../assets/logo-horizontal.webp');
+
+/** Logo horizontal dourado, para cabeçalhos escuros dentro do app. */
+export function WideLogo({ width = 200 }: { width?: number }) {
+  return (
+    <Image
+      source={WIDE}
+      accessibilityLabel="Tesourinha Beauty"
+      resizeMode="contain"
+      style={{ width, height: Math.round((width * 238) / 800) }}
+    />
+  );
+}
+
 const native = Platform.OS !== 'web';
 const TILT = 22;
 /** Faixas sobrepostas, da mais larga à mais estreita: juntas formam um brilho de bordas suaves. */

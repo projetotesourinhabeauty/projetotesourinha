@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Logo } from '@/components/logo';
+import { WideLogo } from '@/components/emblem';
 import { Avatar, ListGroup, ListRow, PressableScale, Text } from '@/components/ui';
 import { association } from '@/data/catalog';
 import { confirm } from '@/lib/confirm';
@@ -23,7 +23,7 @@ export default function Profile() {
       <ScrollView showsVerticalScrollIndicator={false} style={{ backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
         <View style={{ backgroundColor: colors.black, paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.xl, paddingBottom: spacing.huge + spacing.xl }}>
           <View style={centered(READING_MAX + 160)}>
-            <Logo size="sm" layout="inline" />
+            <WideLogo />
           </View>
         </View>
 

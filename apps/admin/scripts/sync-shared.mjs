@@ -12,6 +12,6 @@ const FILES = ['catalog.ts', 'types.ts', 'icons.ts']
 rmSync(to, { recursive: true, force: true })
 mkdirSync(to, { recursive: true })
 for (const f of FILES) cpSync(from + f, to + f)
-// Emblema da tela de carregamento
-for (const f of ['logo-emblema.webp', 'logo-emblema-brilho.webp']) cpSync(`${from}../assets/${f}`, to + f)
+// Emblema da tela de carregamento e logo do menu e do login
+for (const f of ['logo-emblema.webp', 'logo-emblema-brilho.webp', 'logo-horizontal.webp']) cpSync(`${from}../assets/${f}`, to + f)
 console.log('catálogo compartilhado sincronizado em src/shared')

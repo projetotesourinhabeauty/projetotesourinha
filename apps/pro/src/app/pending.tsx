@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Logo } from '@/components/logo';
+import { WideLogo } from '@/components/emblem';
 import { Button, Card, Text } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { haptic } from '@/lib/haptics';
@@ -28,7 +28,7 @@ export default function Pending() {
     <View style={{ flex: 1, backgroundColor: colors.black }}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={{ ...centered(READING_MAX), paddingTop: insets.top + spacing.xxl, paddingHorizontal: spacing.xl, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.xxl }}>
-        <Logo size="sm" layout="inline" tagline={false} />
+        <WideLogo />
 
         <View style={{ alignItems: 'center', gap: spacing.md, marginTop: spacing.lg }}>
           <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: 'rgba(255,106,19,0.16)', alignItems: 'center', justifyContent: 'center' }}>
