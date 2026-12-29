@@ -2,7 +2,7 @@ import { Award, CalendarPlus, Check, ExternalLink, FileText, Link2, Loader2, Pla
 import QRCode from 'qrcode'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { Avatar, Badge, Drawer, Field, useToast } from '../components/ui'
+import { Avatar, Badge, CanEdit, Drawer, Field, useToast } from '../components/ui'
 import {
   addClass,
   addMaterial,
@@ -147,7 +147,7 @@ function ClassesTab({ course, classes, total, onAdd, onRemove, onQr, onRoll }: {
   const valid = !!form.date && form.end > form.start
   return (
     <>
-      <div className="card" style={{ padding: 16, display: 'grid', gap: 12, boxShadow: 'none', border: '1px solid var(--border)' }}>
+      <CanEdit><div className="card" style={{ padding: 16, display: 'grid', gap: 12, boxShadow: 'none', border: '1px solid var(--border)' }}>
         <strong style={{ fontSize: 14 }}>Nova aula</strong>
         <Field label="Título"><input value={form.title} placeholder={title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
         <div className="fields-3">
@@ -171,7 +171,7 @@ function ClassesTab({ course, classes, total, onAdd, onRemove, onQr, onRoll }: {
           }}>
           <CalendarPlus size={15} /> Adicionar aula
         </button>
-      </div>
+      </div></CanEdit>
 
       {classes.length === 0 ? (
         <div className="empty">Nenhuma aula cadastrada. Os alunos veem o cronograma no app assim que você adicionar.</div>
@@ -185,11 +185,11 @@ function ClassesTab({ course, classes, total, onAdd, onRemove, onQr, onRoll }: {
               </div>
               <Badge tone={c.attendees.length ? 'green' : 'gray'}>{c.attendees.length}/{total} presentes</Badge>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <CanEdit><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button className="btn sm primary" onClick={() => onQr(c)}><QrCode size={13} /> QR da chamada</button>
               <button className="btn sm" onClick={() => onRoll(c)}><Check size={13} /> Chamada</button>
               <button className="btn sm ghost danger" aria-label="Remover aula" onClick={() => confirm(`Remover "${c.title}"? As presenças desta aula também serão apagadas.`) && onRemove(c.id)}><Trash2 size={13} /></button>
-            </div>
+            </div></CanEdit>
           </div>
         ))
       )}
@@ -227,11 +227,11 @@ function StudentsTab({ students, classes, attendedBy, onComplete }: {
             ) : s.status === 'lista de espera' ? (
               <Badge tone="orange">lista de espera</Badge>
             ) : (
-              <button
+              <CanEdit><button
                 className="btn sm primary"
                 onClick={() => (pct >= MIN || confirm(`${s.name} tem ${Math.round(pct * 100)}% de presença (mínimo ${Math.round(MIN * 100)}%). Emitir o certificado mesmo assim?`)) && onComplete(s)}>
                 <Award size={13} /> Emitir certificado
-              </button>
+              </button></CanEdit>
             )}
           </div>
         )
@@ -289,7 +289,7 @@ function MaterialsTab({ courseId, materials, onAdd, onRemove }: {
 
   return (
     <>
-      <div className="card" style={{ padding: 16, display: 'grid', gap: 12, boxShadow: 'none', border: '1px solid var(--border)' }}>
+      <CanEdit><div className="card" style={{ padding: 16, display: 'grid', gap: 12, boxShadow: 'none', border: '1px solid var(--border)' }}>
         <Field label="Título"><input value={title} placeholder="Ex.: Apostila do Módulo 1" onChange={(e) => setTitle(e.target.value)} /></Field>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="btn sm primary" disabled={busy} onClick={() => file.current?.click()}>
@@ -312,7 +312,7 @@ function MaterialsTab({ courseId, materials, onAdd, onRemove }: {
           Adicionar link
         </button>
         {err && <div style={{ color: 'var(--red)', fontSize: 12 }}>{err}</div>}
-      </div>
+      </div></CanEdit>
       {materials.length === 0 ? (
         <div className="empty">Nenhum material ainda. Os alunos inscritos veem os materiais no app.</div>
       ) : (
@@ -324,7 +324,7 @@ function MaterialsTab({ courseId, materials, onAdd, onRemove }: {
               <div className="s" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.url}</div>
             </div>
             <button className="btn sm ghost" aria-label="Abrir" onClick={() => openMaterial(m.url)}><ExternalLink size={13} /></button>
-            <button className="btn sm ghost danger" aria-label="Remover material" onClick={() => confirm(`Remover "${m.title}"?`) && onRemove(m.id)}><Trash2 size={13} /></button>
+            <CanEdit><button className="btn sm ghost danger" aria-label="Remover material" onClick={() => confirm(`Remover "${m.title}"?`) && onRemove(m.id)}><Trash2 size={13} /></button></CanEdit>
           </div>
         ))
       )}

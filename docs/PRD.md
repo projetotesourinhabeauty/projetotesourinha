@@ -352,7 +352,7 @@ Em 28/12/2026 a Fase 0 está quase concluída e a Fase 1 começou. As 2 falhas c
 | Bloqueio de senha vazada desligado; admin sem MFA | Conta de admin exposta a senha fraca | Plano Pro e MFA obrigatório no painel | Média | Em correção |
 | 25 políticas lentas, 160 sobrepostas e 17 chaves sem índice | Lentidão com volume | Reescrever políticas e criar índices | Baixa | Aberto |
 
-**Fase 2 e Fase 4.** O atendimento a domicílio está no ar desde 29/12/2026 (migração 0026). Pet Show, Tesourinha Privé e a tela Ajustes do painel foram construídos antes da publicação nas lojas, por decisão de 29/12/2026 (migrações 0027 e 0028).
+**Fase 2 e Fase 4.** O atendimento a domicílio está no ar desde 29/12/2026 (migração 0026). Pet Show, Tesourinha Privé e a tela Ajustes do painel foram construídos antes da publicação nas lojas, por decisão de 29/12/2026 (migrações 0027 e 0028). A equipe do painel (migração 0029) tem três níveis, dados pelo administrador em Usuários: administrador, com acesso total; subadministrador, com toda a operação menos comissões, pagamentos, ajustes e equipe; e operador, só com as telas escolhidas, para ver ou editar.
 
 ## Roadmap até produção
 
@@ -382,6 +382,7 @@ Cada fase só começa quando o portão anterior está cumprido; o portão de lan
 - [ ] Pagamento de serviços com divisão automática, testado com dinheiro real
 - [ ] Teste de pagamento com credenciais TEST- do Mercado Pago: reserva, sinal, devolução parcial e extrato (adiado em 28/12/2026; fazer antes de ir para produção)
 - [x] Regras de comissão e auditoria no painel
+- [x] Equipe do painel: administradores, subadministradores e operadores por tela
 - [ ] Emissão de nota fiscal da comissão definida com o contador
 - [ ] Login com Google e Apple
 - [ ] MFA obrigatório para admins

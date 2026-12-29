@@ -1,7 +1,7 @@
 import { CalendarDays, Clock, Pencil, Plus, Users } from 'lucide-react'
 import { useState } from 'react'
 
-import { Badge, Drawer, Field, ImageUpload, PageHeader, Switch, useToast } from '../components/ui'
+import { Badge, CanEdit, Drawer, Field, ImageUpload, PageHeader, Switch, useToast } from '../components/ui'
 import { fmtDate, useStore, type AdminCourse } from '../data/store'
 import { CourseAcademic } from './CourseAcademic'
 import { courseCategories } from '@shared/catalog'
@@ -36,7 +36,7 @@ export default function Courses() {
   return (
     <>
       <PageHeader title="Cursos" subtitle="Qualificação profissional gratuita da Associação Tesourinha">
-        <button className="btn primary" onClick={() => setEdit(blank())}><Plus size={16} /> Novo curso</button>
+        <CanEdit><button className="btn primary" onClick={() => setEdit(blank())}><Plus size={16} /> Novo curso</button></CanEdit>
       </PageHeader>
 
       <div className="grid cards">
@@ -67,7 +67,7 @@ export default function Courses() {
               </div>
               <div className="row">
                 <button className="btn sm" onClick={() => setStudents(c)}><Users size={13} /> Turma ({enrolled(c.id).length})</button>
-                <button className="btn sm ghost" onClick={() => setEdit({ ...c })}><Pencil size={13} /> Editar</button>
+                <CanEdit><button className="btn sm ghost" onClick={() => setEdit({ ...c })}><Pencil size={13} /> Editar</button></CanEdit>
               </div>
             </div>
           )

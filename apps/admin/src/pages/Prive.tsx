@@ -2,7 +2,7 @@ import { Plus, Send } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { Avatar, Badge, Drawer, Field, PageHeader, Segmented, useToast, type Tone } from '../components/ui'
+import { Avatar, Badge, CanEdit, Drawer, Field, PageHeader, Segmented, useCanEdit, useToast, type Tone } from '../components/ui'
 import { when } from '../data/payments'
 import {
   createInvite, decideApplication, loadPrive, replyRequest, setPriveMember, setPrivePro, setRequestStatus,
@@ -28,7 +28,8 @@ const SOURCE = { equipe: 'Convite da equipe', convite: 'Convite de membro', pont
 
 /** Tesourinha Privé: concierge, curadoria dos profissionais, membros e convites. */
 export default function Prive() {
-  const { db } = useStore()
+  const { db, can } = useStore()
+  const canEdit = useCanEdit()
   const toast = useToast()
   const [d, setD] = useState<PriveData | null>(null)
   const [tab, setTab] = useState<Tab>('pedidos')
@@ -77,7 +78,7 @@ export default function Prive() {
   return (
     <>
       <PageHeader title="Tesourinha Privé" subtitle="Concierge, curadoria dos profissionais e membros.">
-        <Link className="btn" to="/ajustes">Critérios e concierge em Ajustes</Link>
+        {can('ajustes') && <Link className="btn" to="/ajustes">Critérios e concierge em Ajustes</Link>}
       </PageHeader>
       {error && <div className="alert" style={{ marginBottom: 14 }}>{error}</div>}
       <div style={{ marginBottom: 14, overflowX: 'auto' }}>
@@ -98,7 +99,7 @@ export default function Prive() {
         !error && <div className="empty">Carregando…</div>
       ) : (
         <div className="card">
-          {tab === 'profissionais' && (
+          {canEdit && tab === 'profissionais' && (
             <div className="toolbar">
               <select className="inline" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Profissional">
                 <option value="">Convidar um profissional…</option>
@@ -108,7 +109,7 @@ export default function Prive() {
               <span className="muted" style={{ fontSize: 13 }}>Convidados pela curadoria não precisam atingir os critérios.</span>
             </div>
           )}
-          {tab === 'membros' && (
+          {canEdit && tab === 'membros' && (
             <div className="toolbar">
               <select className="inline" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Cliente">
                 <option value="">Incluir um cliente…</option>
@@ -117,7 +118,7 @@ export default function Prive() {
               <button className="btn primary" disabled={!pick} onClick={() => void run(setPriveMember(pick, true), 'Membro incluído').then((ok) => ok && setPick(''))}><Plus size={16} /> Incluir</button>
             </div>
           )}
-          {tab === 'convites' && (
+          {canEdit && tab === 'convites' && (
             <div className="toolbar">
               <label className="search"><input value={pick} maxLength={120} onChange={(e) => setPick(e.target.value)} placeholder="Para quem é (opcional)" /></label>
               <button className="btn primary" onClick={() => void run(createInvite(pick), 'Convite criado').then((ok) => ok && setPick(''))}><Plus size={16} /> Criar convite</button>
@@ -152,7 +153,7 @@ export default function Prive() {
                         <td>{pro(a.professionalId)?.rating.toFixed(1)} <span className="muted">({pro(a.professionalId)?.reviewsCount})</span></td>
                         <td className="muted">{when(a.createdAt)}</td>
                         <td><Badge tone={APP[a.status].tone}>{APP[a.status].label}</Badge></td>
-                        <td className="right"><button className="btn sm" onClick={() => setApp(a)}>{a.status === 'pendente' ? 'Analisar' : 'Ver'}</button></td>
+                        <td className="right"><button className="btn sm" onClick={() => setApp(a)}>{canEdit && a.status === 'pendente' ? 'Analisar' : 'Ver'}</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -169,7 +170,7 @@ export default function Prive() {
                           <td><Person name={name} sub={pro(p.professionalId)?.role} src={pro(p.professionalId)?.imageUrl} /></td>
                           <td className="muted">{when(p.since)}</td>
                           <td>{p.belowSince ? <Badge tone="red">Abaixo dos critérios desde {when(p.belowSince).slice(0, 10)}</Badge> : <Badge tone="green">{p.exempt ? 'Convidado' : 'Em dia'}</Badge>}</td>
-                          <td className="right"><button className="btn sm" onClick={() => window.confirm(`Tirar o selo Privé de ${name}?\n\nO perfil sai da área Privé e a pessoa é avisada. Reservas já feitas continuam valendo.`) && void run(setPrivePro(p.professionalId, false), 'Selo retirado')}>Tirar o selo</button></td>
+                          <td className="right"><CanEdit><button className="btn sm" onClick={() => window.confirm(`Tirar o selo Privé de ${name}?\n\nO perfil sai da área Privé e a pessoa é avisada. Reservas já feitas continuam valendo.`) && void run(setPrivePro(p.professionalId, false), 'Selo retirado')}>Tirar o selo</button></CanEdit></td>
                         </tr>
                       )
                     })}
@@ -189,7 +190,7 @@ export default function Prive() {
                           <td className="muted">{when(m.since)}</td>
                           <td><Badge tone={m.active ? 'green' : 'gray'}>{m.active ? 'Ativo' : 'Retirado'}</Badge></td>
                           <td className="right">
-                            {m.active
+                            {!canEdit ? null : m.active
                               ? <button className="btn sm" onClick={() => window.confirm(`Retirar ${name} do Privé?\n\nA pessoa perde o acesso e só volta se você incluir de novo.`) && void run(setPriveMember(m.userId, false), 'Membro retirado')}>Retirar</button>
                               : <button className="btn sm" onClick={() => void run(setPriveMember(m.userId, true), 'Membro de volta')}>Trazer de volta</button>}
                           </td>
@@ -249,6 +250,7 @@ const Person = ({ name, sub, src }: { name: string; sub?: string; src?: string }
 )
 
 function RequestDrawer({ r, name, onClose, onSend, onStatus }: { r: ConciergeRequest; name: string; onClose: () => void; onSend: (t: string) => Promise<boolean>; onStatus: (s: RequestStatus) => void }) {
+  const canEdit = useCanEdit()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const send = async () => {
@@ -261,9 +263,9 @@ function RequestDrawer({ r, name, onClose, onSend, onStatus }: { r: ConciergeReq
       open
       title={`${KIND[r.kind]} · ${name}`}
       onClose={onClose}
-      footer={<button className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}><Send size={15} /> {busy ? 'Enviando…' : 'Responder'}</button>}>
+      footer={canEdit && <button className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}><Send size={15} /> {busy ? 'Enviando…' : 'Responder'}</button>}>
       <Field label="Situação">
-        <select value={r.status} onChange={(e) => onStatus(e.target.value as RequestStatus)}>
+        <select value={r.status} disabled={!canEdit} onChange={(e) => onStatus(e.target.value as RequestStatus)}>
           {(Object.keys(REQ) as RequestStatus[]).map((s) => <option key={s} value={s}>{REQ[s].label}</option>)}
         </select>
       </Field>
@@ -276,12 +278,13 @@ function RequestDrawer({ r, name, onClose, onSend, onStatus }: { r: ConciergeReq
           </div>
         ))}
       </div>
-      <Field label="Sua resposta"><textarea rows={4} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="O cliente recebe no app" /></Field>
+      <CanEdit><Field label="Sua resposta"><textarea rows={4} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="O cliente recebe no app" /></Field></CanEdit>
     </Drawer>
   )
 }
 
 function ApplicationDrawer({ a, name, onClose, onDecide }: { a: PriveApplication; name: string; onClose: () => void; onDecide: (ok: boolean, note: string) => Promise<void> }) {
+  const pending = useCanEdit() && a.status === 'pendente'
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const decide = async (ok: boolean) => {
@@ -294,7 +297,7 @@ function ApplicationDrawer({ a, name, onClose, onDecide }: { a: PriveApplication
       open
       title={`Candidatura de ${name}`}
       onClose={onClose}
-      footer={a.status === 'pendente' && (
+      footer={pending && (
         <>
           <button className="btn ghost" disabled={busy} onClick={() => void decide(false)}>Recusar</button>
           <button className="btn primary" disabled={busy} onClick={() => void decide(true)}>Aprovar</button>
@@ -303,7 +306,7 @@ function ApplicationDrawer({ a, name, onClose, onDecide }: { a: PriveApplication
       <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{a.message}</p>
       {a.portfolio && <Field label="Portfólio"><div style={{ overflowWrap: 'anywhere' }}>{a.portfolio}</div></Field>}
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>Atingiu os critérios e aceitou o termo de sigilo em {when(a.createdAt)}.</p>
-      {a.status === 'pendente'
+      {pending
         ? <Field label="Recado para o profissional (opcional, enviado se você recusar)"><textarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         : <p style={{ margin: 0 }}>{APP[a.status].label}{a.note ? `: ${a.note}` : ''}</p>}
     </Drawer>

@@ -112,8 +112,15 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   )
 }
 
+/* Quem só pode ver a tela não encontra os botões de mudança (o banco também recusa). */
+const EditCtx = createContext(true)
+export const EditProvider = EditCtx.Provider
+export const useCanEdit = () => useContext(EditCtx)
+/** Mostra o conteúdo só para quem pode editar a tela aberta. */
+export const CanEdit = ({ children }: { children: ReactNode }) => (useCanEdit() ? children : null)
+
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return <button type="button" className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} aria-pressed={on} aria-label={label} />
+  return <button type="button" className={`switch ${on ? 'on' : ''}`} disabled={!useCanEdit()} onClick={() => onChange(!on)} aria-pressed={on} aria-label={label} />
 }
 
 export function Drawer({ title, open, onClose, children, footer }: { title: string; open: boolean; onClose: () => void; children: ReactNode; footer?: ReactNode }) {

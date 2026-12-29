@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { Avatar, Badge, Drawer, Field, PageHeader, Segmented, Switch, useToast } from '../components/ui'
+import { Avatar, Badge, CanEdit, Drawer, Field, PageHeader, Segmented, Switch, useCanEdit, useToast } from '../components/ui'
 import { adjust, balanceOf, listEntries, listRules, saveRule, type Entry, type Rule } from '../data/points'
 import { fmtDate, useStore } from '../data/store'
 
@@ -9,6 +9,7 @@ import { fmtDate, useStore } from '../data/store'
 export default function Points() {
   const { db } = useStore()
   const toast = useToast()
+  const canEdit = useCanEdit()
   const [tab, setTab] = useState<'regras' | 'extrato'>('regras')
   const [rules, setRules] = useState<Rule[]>([])
   const [entries, setEntries] = useState<Entry[]>([])
@@ -46,7 +47,7 @@ export default function Points() {
     <>
       <PageHeader title="Pontos e níveis" subtitle="Tesourinhas: 100 pontos = R$ 5,00 em cupom · Prata a partir de 500 e Ouro a partir de 1.500 pontos no ano">
         <Segmented value={tab} onChange={setTab} options={[{ value: 'regras', label: 'Regras' }, { value: 'extrato', label: 'Extrato' }]} />
-        <button className="btn primary" onClick={() => setAdjusting(true)}><Plus size={16} /> Ajuste manual</button>
+        <CanEdit><button className="btn primary" onClick={() => setAdjusting(true)}><Plus size={16} /> Ajuste manual</button></CanEdit>
       </PageHeader>
 
       {error && <div className="alert">{error}</div>}
@@ -73,6 +74,7 @@ export default function Points() {
                           min={0}
                           step={10}
                           defaultValue={r.points}
+                          disabled={!canEdit}
                           aria-label={`Pontos para ${r.label}`}
                           onBlur={(e) => {
                             const v = Math.max(0, Math.round(Number(e.target.value) || 0))

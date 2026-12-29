@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 
-import { Avatar, Badge, PageHeader, SearchInput, Segmented, useToast, type Tone } from '../components/ui'
+import { Avatar, Badge, PageHeader, SearchInput, Segmented, useCanEdit, useToast, type Tone } from '../components/ui'
 import { brl, pct } from '../data/commission'
 import { fmtDate, money, today, useStore } from '../data/store'
 import type { BookingStatus } from '@shared/types'
@@ -16,6 +16,7 @@ type Range = 'proximos' | 'hoje' | 'passados' | 'todos'
 export default function Bookings() {
   const { db, patch } = useStore()
   const toast = useToast()
+  const canEdit = useCanEdit()
   const [q, setQ] = useState('')
   const [range, setRange] = useState<Range>('proximos')
   const [pro, setPro] = useState('')
@@ -118,6 +119,7 @@ export default function Bookings() {
                     <select
                       className="inline"
                       value={b.status}
+                      disabled={!canEdit}
                       onChange={(e) => {
                         patch('bookings', b.id, { status: e.target.value as BookingStatus })
                         toast('Status atualizado')

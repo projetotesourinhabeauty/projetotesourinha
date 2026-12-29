@@ -1,6 +1,7 @@
 import type { BookingStatus, CategoryId, CourseLevel, IconName, JobType } from '@shared/types'
 
 import { supabase } from './supabase'
+import { loadAccess } from './team'
 import type { AdminBooking, AdminCourse, AdminJob, AdminProfessional, AdminService, AdminUser, Application, DB, Enrollment } from './store'
 
 /* Conversões entre as tabelas do Supabase e os tipos do painel. */
@@ -36,6 +37,7 @@ export async function loadAll(): Promise<DB> {
   ])
   // Fora da lista de erros: o painel abre mesmo se a ficha dos pets não puder ser lida.
   const { data: petRows } = await sb.from('booking_pets').select('booking_id, name, size, proposal').limit(5000)
+  const { data: team } = await sb.from('panel_team').select('user_id, level, modules')
   const err = q.find((r) => r.error)?.error
   if (err) throw new Error(err.message)
   const [pros, ps, svcs, crs, cnt, jbs, profs, bks, enr, apps, revs] = q.map((r) => (r.data ?? []) as Row[])
@@ -126,6 +128,7 @@ export async function loadAll(): Promise<DB> {
     city: u.city ?? '',
     createdAt: String(u.created_at).slice(0, 10),
     role: u.role,
+    team: team?.find((t) => t.user_id === u.id),
   }))
 
   // Clientes de "encaixe" (lançados pelo profissional, sem conta) entram como usuários virtuais.
@@ -260,15 +263,14 @@ export async function patchItem(c: keyof DB, id: string, p: Record<string, unkno
   if (error) throw new Error(error.message)
 }
 
-/** Login do painel: só entra quem tem papel "admin" em profiles. */
+/** Login do painel: só entra quem é administrador ou da equipe (panel_team). */
 export async function adminSignIn(email: string, password: string): Promise<string | null> {
   const sb = supabase!
   const { data, error } = await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
   if (error || !data.user) return error?.message.includes('Invalid login') ? 'E-mail ou senha incorretos.' : (error?.message ?? 'Não foi possível entrar.')
-  const { data: prof } = await sb.from('profiles').select('role').eq('id', data.user.id).maybeSingle()
-  if (prof?.role !== 'admin') {
+  if (!(await loadAccess(data.user.id))) {
     await sb.auth.signOut()
-    return 'Esta conta não tem acesso de administrador.'
+    return 'Esta conta não tem acesso ao painel. Peça a um administrador.'
   }
   return null
 }

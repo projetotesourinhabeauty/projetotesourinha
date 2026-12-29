@@ -1,13 +1,13 @@
 import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 
-import { Badge, Drawer, Field, PageHeader, Switch, useToast } from '../components/ui'
+import { Badge, CanEdit, Drawer, Field, PageHeader, Switch, useToast } from '../components/ui'
 import { money, useStore, type AdminService } from '../data/store'
 import { categories } from '@shared/catalog'
 import type { CategoryId } from '@shared/types'
 
 export default function Services() {
-  const { db, upsert, patch } = useStore()
+  const { db, upsert, patch, can } = useStore()
   const toast = useToast()
   const [edit, setEdit] = useState<AdminService | null>(null)
 
@@ -17,9 +17,9 @@ export default function Services() {
   return (
     <>
       <PageHeader title="Serviços" subtitle="Catálogo exibido no app, com preços de referência">
-        <button className="btn primary" onClick={() => setEdit({ id: `s-${Date.now()}`, categoryId: 'cabelo', name: '', description: '', durationMin: 60, priceFrom: 50, icon: 'cut-outline', active: true })}>
+        <CanEdit><button className="btn primary" onClick={() => setEdit({ id: `s-${Date.now()}`, categoryId: 'cabelo', name: '', description: '', durationMin: 60, priceFrom: 50, icon: 'cut-outline', active: true })}>
           <Plus size={16} /> Novo serviço
-        </button>
+        </button></CanEdit>
       </PageHeader>
       <div className="grid" style={{ gap: 18 }}>
         {categories.map((c) => {
@@ -54,9 +54,9 @@ export default function Services() {
                         <td>{s.durationMin} min</td>
                         <td><strong>{money(s.priceFrom)}</strong></td>
                         <td><Badge tone="gray" plain>{pros(s.id)}</Badge></td>
-                        <td>{count(s.id)}</td>
+                        <td>{can('agendamentos') || can('repasses') ? count(s.id) : '—'}</td>
                         <td><Switch on={s.active} label="Ativo" onChange={(v) => { patch('services', s.id, { active: v }); toast('Serviço atualizado') }} /></td>
-                        <td className="right"><button className="btn sm" onClick={() => setEdit({ ...s })}><Pencil size={13} /> Editar</button></td>
+                        <td className="right"><CanEdit><button className="btn sm" onClick={() => setEdit({ ...s })}><Pencil size={13} /> Editar</button></CanEdit></td>
                       </tr>
                     ))}
                   </tbody>

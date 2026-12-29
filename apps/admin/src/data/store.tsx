@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { courses as seedCourses, jobs as seedJobs, professionals as seedPros, services as seedServices } from '@shared/catalog'
@@ -5,6 +6,7 @@ import type { BookingStatus, Course, Job, Professional, Service } from '@shared/
 
 import { adminSignIn, loadAll, patchItem, saveItem, uploadImage } from './remote'
 import { isRemote, supabase } from './supabase'
+import { canOpen, createMember, loadAccess, saveAccess, type Access, type AdminModule, type Level, type ModuleId, type Modules } from './team'
 
 /* ------------------------------------------------------------------ */
 /* Tipos do painel                                                     */
@@ -30,6 +32,8 @@ export interface AdminUser {
   city: string
   createdAt: string
   role: 'cliente' | 'aluno' | 'profissional' | 'admin'
+  /** Acesso ao painel de quem não é administrador. */
+  team?: { level: 'subadmin' | 'operador'; modules: Modules }
 }
 
 export interface AdminBooking {
@@ -189,6 +193,18 @@ interface Store {
   remove: (c: Collection, id: string) => void
   reset: () => void
   session: string | null
+  /** Id de quem entrou (null na demonstração). */
+  uid: string | null
+  access: Access | null
+  /** Quem entrou pode abrir (ou editar) a tela? */
+  can: (m: ModuleId | AdminModule, edit?: boolean) => boolean
+  /** Conta criada pelo painel: precisa trocar a senha provisória antes de continuar. */
+  mustChangePassword: boolean
+  changePassword: (password: string) => Promise<void>
+  /** Dá, muda ou retira (null) o acesso de alguém ao painel. */
+  setAccess: (userId: string, level: Level | null, modules: Modules) => Promise<void>
+  /** Cria a conta de alguém da equipe e devolve a senha provisória. */
+  addMember: (name: string, email: string, level: Level, modules: Modules) => Promise<string>
   /** Modo demonstração: entra sem senha. Com Supabase, use signIn. */
   login: (email: string) => void
   /** Login real (Supabase). Devolve a mensagem de erro, ou null quando deu certo. */
@@ -219,6 +235,13 @@ function load(): DB {
   return seed()
 }
 
+/** Modo demonstração: aplica o nível no usuário, como o banco faria. */
+const withAccess = (u: AdminUser, level: Level | null, modules: Modules): AdminUser => ({
+  ...u,
+  role: level === 'admin' ? 'admin' : u.role === 'admin' ? 'cliente' : u.role,
+  team: level === 'subadmin' || level === 'operador' ? { level, modules: level === 'operador' ? modules : {} } : undefined,
+})
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(load)
   const [loading, setLoading] = useState(isRemote)
@@ -232,6 +255,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   })
 
+  const [uid, setUid] = useState<string | null>(null)
+  const [access, setAccessState] = useState<Access | null>(isRemote ? null : { level: 'admin', modules: {} })
+  const [mustChangePassword, setMustChange] = useState(false)
+  const can = useCallback((m: ModuleId | AdminModule, edit = false) => canOpen(access, m, edit), [access])
+
   const refresh = useCallback(async () => {
     if (!isRemote) return
     try {
@@ -242,33 +270,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Modo remoto: restaura a sessão do Supabase (só administradores) e carrega os dados.
+  // Modo remoto: restaura a sessão do Supabase (só a equipe) e carrega os dados.
   useEffect(() => {
     if (!supabase) return
     let cancelled = false
-    const apply = async (email: string | null, uid: string | null) => {
-      if (!uid) {
+    const apply = async (user: User | null) => {
+      if (!user) {
         setSession(null)
+        setUid(null)
+        setAccessState(null)
         setDb(emptyDB())
         setLoading(false)
         return
       }
-      const { data: prof } = await supabase!.from('profiles').select('role').eq('id', uid).maybeSingle()
+      const found = await loadAccess(user.id)
       if (cancelled) return
-      if (prof?.role !== 'admin') {
+      setAccessState(found)
+      if (!found) {
         setSession(null)
         setLoading(false)
         return
       }
-      setSession(email)
+      setMustChange(user.user_metadata?.trocar_senha === true)
+      setUid(user.id)
+      setSession(user.email ?? '')
       setLoading(true)
       await refresh()
       if (!cancelled) setLoading(false)
     }
-    void supabase.auth.getSession().then(({ data }) => apply(data.session?.user.email ?? null, data.session?.user.id ?? null))
+    void supabase.auth.getSession().then(({ data }) => apply(data.session?.user ?? null))
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      if (event === 'SIGNED_OUT') setTimeout(() => void apply(null, null), 0)
-      if (event === 'SIGNED_IN') setTimeout(() => void apply(s?.user.email ?? null, s?.user.id ?? null), 0)
+      if (event === 'SIGNED_OUT') setTimeout(() => void apply(null), 0)
+      if (event === 'SIGNED_IN') setTimeout(() => void apply(s?.user ?? null), 0)
     })
     return () => {
       cancelled = true
@@ -343,6 +376,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const changePassword = useCallback(async (password: string) => {
+    const { error: e } = await supabase!.auth.updateUser({ password, data: { trocar_senha: false } })
+    if (e) throw new Error(e.code === 'same_password' ? 'Escolha uma senha diferente da provisória.' : e.code === 'weak_password' ? 'Senha fraca. Misture letras maiúsculas, minúsculas e números.' : e.message)
+    setMustChange(false)
+  }, [])
+  const setAccess = useCallback(async (userId: string, level: Level | null, modules: Modules) => {
+    if (isRemote) {
+      await saveAccess(userId, level, modules)
+      return refresh()
+    }
+    setDb((d) => ({ ...d, users: d.users.map((u) => (u.id === userId ? withAccess(u, level, modules) : u)) }))
+  }, [refresh])
+  const addMember = useCallback(async (name: string, email: string, level: Level, modules: Modules) => {
+    if (isRemote) {
+      const { password } = await createMember(name, email, level, modules)
+      await refresh()
+      return password
+    }
+    const u: AdminUser = { id: `u${Date.now()}`, name, email, phone: '', city: '', createdAt: today(), role: 'cliente' }
+    setDb((d) => ({ ...d, users: [withAccess(u, level, modules), ...d.users] }))
+    return 'Demo-1234'
+  }, [refresh])
+
   const upload = useCallback(async (file: File, prefix: string) => {
     if (file.size > 5 * 1024 * 1024) throw new Error('A imagem passa de 5 MB. Escolha uma menor.')
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Use uma imagem JPG, PNG ou WebP.')
@@ -356,8 +412,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo(
-    () => ({ db, upsert, patch, remove, reset, session, login, signIn, logout, remote: isRemote, loading, error, upload }),
-    [db, upsert, patch, remove, reset, session, login, signIn, logout, loading, error, upload],
+    () => ({ db, upsert, patch, remove, reset, session, uid, access, can, mustChangePassword, changePassword, setAccess, addMember, login, signIn, logout, remote: isRemote, loading, error, upload }),
+    [db, upsert, patch, remove, reset, session, uid, access, can, mustChangePassword, changePassword, setAccess, addMember, login, signIn, logout, loading, error, upload],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -17,7 +17,7 @@ Marketplace de beleza e cuidados pessoais ligado à Associação Tesourinha: cli
 | `apps/admin` | Painel web da equipe Tesourinha e dos professores | React + Vite |
 | `apps/landing` | Site institucional | Vite |
 | `supabase/migrations` | Banco: tabelas, RLS, gatilhos, funções (`NNNN_descricao.sql`) | Postgres 17 |
-| `supabase/functions` | Edge Functions `enviar-push`, `mp-pagar`, `mp-webhook`, `mp-conectar`, `mp-testar`, `mp-devolver`, `cep` (código comum em `_shared/mp.ts`) | Deno |
+| `supabase/functions` | Edge Functions `enviar-push`, `mp-pagar`, `mp-webhook`, `mp-conectar`, `mp-testar`, `mp-devolver`, `cep`, `equipe-criar` (código comum em `_shared/mp.ts`) | Deno |
 | `supabase/tests` | Testes de segurança do banco em PGlite, sem Docker | Node |
 | `scripts/build-vercel.mjs` | Monta o site único: `/`, `/app`, `/profissional`, `/admin` (PWA) | Node |
 
@@ -42,7 +42,7 @@ cd apps/admin && npm run lint           # oxlint
 
 # Testes
 cd apps/mobile     && npm run test:mappers
-cd supabase/tests  && npm install && npm test   # aplica todas as migrações e roda os 3 arquivos de teste em paralelo
+cd supabase/tests  && npm install && npm test   # aplica todas as migrações e roda os 4 arquivos de teste em paralelo
 
 # Edge Functions (tipos; precisa do Deno ou npx deno@2)
 npx deno@2 check --node-modules-dir=none supabase/functions/*/index.ts
@@ -61,7 +61,7 @@ node scripts/build-vercel.mjs           # saída em dist/
 - Cada mudança é uma migração nova em `supabase/migrations`, com o próximo número. Nunca edite uma migração já aplicada.
 - Depois de criar uma migração, regenere o arquivo único `supabase/setup-completo.sql`:
   `node --experimental-strip-types supabase/scripts/generate-seed.mjs` (na raiz; também regenera `0004_seed_demo.sql` a partir de `apps/mobile/src/data/catalog.ts`).
-- Toda regra de segurança nova ganha um teste em `supabase/tests` (`seguranca.test.mjs`; Pet Show, Privé e Ajustes em `fase4.test.mjs`). Rode `npm test` lá antes de aplicar em qualquer projeto.
+- Toda regra de segurança nova ganha um teste em `supabase/tests` (`seguranca.test.mjs`; Pet Show, Privé e Ajustes em `fase4.test.mjs`; equipe do painel em `equipe.test.mjs`). Rode `npm test` lá antes de aplicar em qualquer projeto.
 - Antes de aplicar em produção, confira o Security Advisor do Supabase e em qual projeto você está: a mudança para São Paulo está descrita em [supabase/MIGRACAO-SAO-PAULO.md](supabase/MIGRACAO-SAO-PAULO.md).
 
 ### Regras de segurança
@@ -75,6 +75,7 @@ node scripts/build-vercel.mjs           # saída em dist/
 - O bucket `pets` (carteirinhas e fotos de boletim) é privado: use `signedUrls` (`apps/mobile/src/data/pets.ts`).
 - Views em `public` sempre com `security_invoker = true`. Dado mínimo que precise atravessar o RLS sai de função no schema `leitura`.
 - Endereço completo do cliente (`booking_addresses`) só aparece para o profissional com a reserva garantida. A posição no mapa vem do CEP, gravada pela função `cep`; o app nunca envia coordenadas, distância ou taxa.
+- Acesso ao painel em três níveis (0029): administrador (`is_admin()`), subadministrador e operador (`panel_team`). Tela nova do painel usa `panel_can(tela, edita?)` nas políticas e funções, e entra em `MODULES` (`apps/admin/src/data/team.ts`) e na lista das funções `panel_can` e `admin_set_team`. Comissões, Pagamentos, Ajustes, auditoria e a própria equipe ficam só com `is_admin()`. Ninguém da equipe age sobre o próprio cadastro, pedido, pontos ou certificado.
 - Segredos nunca vão para o repositório. As credenciais do Mercado Pago (Access Token, Client Secret) são gravadas pelo admin no painel (tela Pagamentos) e ficam no Vault do Supabase; só funções `service_role` as leem, e a API nunca devolve o valor. Tokens dos profissionais (OAuth) também ficam no Vault. `SITE_URL` e, como reserva, `MP_ACCESS_TOKEN` ficam nos segredos das Edge Functions.
 
 ## Variáveis de ambiente
