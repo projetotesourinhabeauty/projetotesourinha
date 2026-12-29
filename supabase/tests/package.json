@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Aplica as migrações num Postgres descartável (PGlite) e testa as regras de segurança.",
   "scripts": {
-    "test": "node seguranca.test.mjs"
+    "test": "node --experimental-strip-types assinatura.test.mjs && node seguranca.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3"

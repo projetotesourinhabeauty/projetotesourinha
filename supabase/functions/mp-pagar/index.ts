@@ -57,7 +57,7 @@ async function payOrder(user: Caller, me: Me, orderId: string, base: string) {
     items: [{ id: o.id, title: `Pedido #${o.number} · Loja Tesourinha`, quantity: 1, unit_price: total, currency_id: 'BRL' }],
     payer: { email: me.email },
     external_reference: o.id,
-    notification_url: `${SUPABASE_URL}/functions/v1/mp-webhook`,
+    notification_url: `${SUPABASE_URL}/functions/v1/mp-webhook?source_news=webhooks`, // só avisos assinados
     back_urls: { success: `${SITE}${base}/orders`, pending: `${SITE}${base}/orders`, failure: `${SITE}${base}/orders` },
     auto_return: 'approved',
     statement_descriptor: 'TESOURINHA',
@@ -109,7 +109,7 @@ async function payBooking(user: Caller, me: Me, bookingId: string) {
     external_reference: `booking:${b.id}`,
     // Comissão da reserva (0019): o Mercado Pago repassa este valor à plataforma.
     ...(fee > 0 ? { marketplace_fee: Math.round(fee * 100) / 100 } : {}),
-    notification_url: `${SUPABASE_URL}/functions/v1/mp-webhook?booking=${b.id}`,
+    notification_url: `${SUPABASE_URL}/functions/v1/mp-webhook?booking=${b.id}&source_news=webhooks`,
     back_urls: { success: back, pending: back, failure: back },
     auto_return: 'approved',
     statement_descriptor: 'TESOURINHA',

@@ -6,13 +6,16 @@ import {
   TOKEN_RE,
   brl,
   getSettings,
+  getWebhookStatus,
   listAccounts,
   listAudit,
   listRefunds,
   redirectUrl,
   saveRules,
   saveSettings,
+  saveWebhookSecret,
   testConnection,
+  webhookUrl,
   when,
   type BookingRules,
   type PartnerAccount,
@@ -21,6 +24,7 @@ import {
   type Refund,
   type SaveInput,
   type TestResult,
+  type WebhookStatus,
 } from '../data/payments'
 import { useStore } from '../data/store'
 
@@ -31,16 +35,18 @@ export default function Payments() {
   const [accounts, setAccounts] = useState<PartnerAccount[]>([])
   const [audit, setAudit] = useState<PaymentAudit[]>([])
   const [refunds, setRefunds] = useState<Refund[]>([])
+  const [webhook, setWebhook] = useState<WebhookStatus | null>(null)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     try {
       setError('')
-      const [a, b, c, d] = await Promise.all([getSettings(), listAccounts(), listAudit(), listRefunds()])
+      const [a, b, c, d, w] = await Promise.all([getSettings(), listAccounts(), listAudit(), listRefunds(), getWebhookStatus()])
       setS(a)
       setAccounts(b)
       setAudit(c)
       setRefunds(d)
+      setWebhook(w)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -83,6 +89,18 @@ export default function Payments() {
           <TokenCard settings={s} onSave={save} />
           <PartnersCard settings={s} onSave={save} />
         </div>
+      )}
+
+      {s && (
+        <SignatureCard
+          settings={s}
+          status={webhook}
+          onSave={async (v) => {
+            await saveWebhookSecret(v)
+            toast(v ? 'Assinatura salva' : 'Assinatura removida')
+            await load()
+          }}
+        />
       )}
 
       {s && (
@@ -318,6 +336,86 @@ function PartnersCard({ settings: s, onSave }: { settings: PaymentSettings; onSa
   )
 }
 
+/** Assinatura secreta: garante que os avisos de pagamento vieram mesmo do Mercado Pago. */
+function SignatureCard({ settings: s, status, onSave }: { settings: PaymentSettings; status: WebhookStatus | null; onSave: (secret: string) => Promise<void> }) {
+  const toast = useToast()
+  const [secret, setSecret] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const url = webhookUrl()
+  const on = !!s.webhookSecretSetAt
+  const at = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0)
+  // O aviso mais recente desde que a chave foi salva foi recusado?
+  const rejecting = on && at(status?.rejectedAt) > at(s.webhookSecretSetAt) && at(status?.rejectedAt) > at(status?.acceptedAt)
+
+  const run = async (value: string) => {
+    setErr('')
+    setBusy(true)
+    try {
+      await onSave(value)
+      setSecret('')
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card card-pad" style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+        <ShieldCheck size={22} style={{ color: 'var(--brand)', flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Assinatura dos avisos do Mercado Pago</h3>
+          <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+            Com a assinatura salva, avisos de pagamento que não vieram do Mercado Pago são recusados. Sem ela, cada pagamento continua sendo conferido direto no Mercado Pago.
+          </p>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 14 }}>
+        <Badge tone={on ? 'green' : 'gray'}>{on ? 'Ligada' : 'Desligada'}</Badge>
+        {on && <span className="muted">Salva em {when(s.webhookSecretSetAt)} · último aviso aceito: {when(status?.acceptedAt ?? null)}</span>}
+      </div>
+      {rejecting && (
+        <div className="alert">
+          O último aviso, em {when(status?.rejectedAt ?? null)}, foi recusado. Se há pagamentos feitos que não aparecem como pagos, a assinatura pode estar errada: copie de novo ou remova.
+        </div>
+      )}
+      <div className="fields-2">
+        <Field label={on ? 'Nova assinatura secreta (substitui a atual)' : 'Assinatura secreta'}>
+          <SecretInput value={secret} onChange={setSecret} placeholder={on ? '••••••••' : 'Cole a chave gerada'} />
+        </Field>
+        <Field label="URL para cadastrar em Webhooks">
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input readOnly value={url} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12.5 }} onFocus={(e) => e.target.select()} />
+            <button className="btn" type="button" title="Copiar" onClick={() => void navigator.clipboard?.writeText(url).then(() => toast('URL copiada'))}>
+              <Copy size={15} />
+            </button>
+          </div>
+        </Field>
+      </div>
+      {err && <div className="alert">{err}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn primary" disabled={busy || !secret.trim()} onClick={() => void run(secret.trim())}>{busy ? 'Salvando…' : 'Salvar assinatura'}</button>
+        {on && (
+          <button
+            className="btn ghost"
+            style={{ marginLeft: 'auto', color: '#FF3B30' }}
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm('Remover a assinatura? Os avisos voltam a ser aceitos sem ela.')) void run('')
+            }}>
+            Remover
+          </button>
+        )}
+      </div>
+      <Help>
+        No aplicativo da Tesourinha no Mercado Pago, abra <strong>Webhooks › Configurar notificação</strong>, cole a URL acima, marque o evento <strong>Pagamentos</strong> e salve. O Mercado Pago gera a assinatura secreta: copie e cole aqui.
+      </Help>
+    </div>
+  )
+}
+
 function RulesCard({ settings: s, onSave }: { settings: PaymentSettings; onSave: (r: BookingRules) => Promise<void> }) {
   const initial: BookingRules = { depositMin: s.depositMin, depositMax: s.depositMax, freeCancelHours: s.freeCancelHours, paymentWindowMinutes: s.paymentWindowMinutes }
   const [f, setF] = useState(initial)
@@ -483,6 +581,7 @@ function History({ entries }: { entries: PaymentAudit[] }) {
       out.push(!a.mp_token_hint ? `Removeu o Access Token (${b.mp_token_hint ?? '—'})` : b.mp_token_hint ? `Trocou o Access Token: ${b.mp_token_hint} → ${a.mp_token_hint}` : `Salvou o Access Token ${a.mp_token_hint}`)
     }
     if (b.mp_client_secret_set_at !== a.mp_client_secret_set_at) out.push(a.mp_client_secret_set_at ? 'Trocou o Client Secret' : 'Removeu o Client Secret')
+    if ((b.mp_webhook_secret_set_at ?? null) !== (a.mp_webhook_secret_set_at ?? null)) out.push(a.mp_webhook_secret_set_at ? 'Salvou a assinatura dos avisos' : 'Removeu a assinatura dos avisos')
     if ((b.mp_client_id ?? null) !== (a.mp_client_id ?? null)) out.push(`Client ID: ${b.mp_client_id ?? 'vazio'} → ${a.mp_client_id ?? 'vazio'}`)
     if (b.allow_pay_local !== a.allow_pay_local) out.push(a.allow_pay_local ? 'Liberou pagar no local' : 'Exigiu pagamento pelo app')
     if (b.deposit_min_percent !== a.deposit_min_percent || b.deposit_max_percent !== a.deposit_max_percent) {

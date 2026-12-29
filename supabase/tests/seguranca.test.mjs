@@ -30,8 +30,8 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated; grant select, insert, update, delete on storage.objects to authenticated; grant select on storage.buckets to anon, authenticated;
 create schema net;
-create table net.calls (id serial primary key, url text, body jsonb); -- registra as chamadas em vez de enviar
-create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as $$ insert into net.calls (url, body) values (url, body) returning id::bigint $$;
+create table net.calls (id serial primary key, url text, body jsonb, headers jsonb); -- registra as chamadas em vez de enviar
+create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as $$ insert into net.calls (url, body, headers) values (url, body, headers) returning id::bigint $$;
 create schema vault; -- imitação do Vault do Supabase (sem criptografia; sem acesso para anon/authenticated, como lá)
 create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text, description text default '');
 create view vault.decrypted_secrets as select id, name, secret as decrypted_secret, description from vault.secrets;
@@ -750,6 +750,84 @@ r = await as(A, `update public.professionals set status = 'aprovado' where id = 
 check('suspender e reaprovar não reinicia as boas-vindas', r.ok && String(r.rows[0].approved_at) === String(first), r.error);
 r = await as(C2, `select public.delete_my_account()`);
 check('profissional consegue excluir a própria conta', r.ok, r.error);
+
+// 19. Pacote de segurança (0025)
+const asAnon = async (sql) => {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role anon;`);
+  try {
+    return { ok: true, rows: (await db.query(sql)).rows };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  } finally {
+    await db.exec('reset role;');
+  }
+};
+await db.exec(su);
+const fnSecret = (await db.query(`select decrypted_secret s from vault.decrypted_secrets where name = 'functions_secret'`)).rows[0]?.s;
+check('segredo das funções sorteado no cofre', /^[0-9a-f]{64}$/.test(fnSecret ?? ''));
+r = await asService(`select public.check_function_secret('${fnSecret}') a, public.check_function_secret('${'0'.repeat(64)}') b, public.check_function_secret('') c, public.check_function_secret(null) d`);
+check('função só aceita o segredo certo', r.ok && r.rows[0].a === true && r.rows[0].b === false && r.rows[0].c === false && r.rows[0].d === false, JSON.stringify(r.rows ?? r.error));
+r = await as(A, `select public.check_function_secret('x')`);
+check('nem o admin testa o segredo pela API', !r.ok, r.error);
+const noSecret = (await db.query(`select count(*)::int n from net.calls where headers->>'x-tesourinha-secret' is distinct from '${fnSecret}'`)).rows[0].n;
+const sentTo = (await db.query(`select count(*) filter (where url like '%/enviar-push')::int push, count(*) filter (where url like '%/mp-devolver')::int devolver from net.calls`)).rows[0];
+check('toda chamada do banco às funções leva o segredo', noSecret === 0 && sentTo.push > 0 && sentTo.devolver > 0, JSON.stringify(sentTo));
+
+const WS = 'f'.repeat(64);
+r = await as(P, `select public.admin_save_webhook_secret('${WS}')`);
+check('profissional não troca a assinatura dos avisos', !r.ok, r.error);
+r = await as(A, `select public.admin_save_webhook_secret('curta')`);
+check('assinatura em formato errado é recusada', !r.ok && /inválida/.test(r.error), r.error);
+r = await as(A, `select public.admin_save_webhook_secret('${WS}')`);
+const wset = (await as(A, `select * from public.payment_settings`)).rows[0];
+check('admin salva a assinatura e o painel só vê a data', r.ok && wset.mp_webhook_secret_set_at !== null && !JSON.stringify(wset).includes(WS), r.error);
+r = await as(A, `select public.mp_webhook_secret()`);
+check('nem o admin lê a assinatura pela API', !r.ok, r.error);
+r = await asService(`select public.mp_webhook_secret() s`);
+check('mp-webhook lê a assinatura', r.ok && r.rows[0].s === WS, r.error);
+await asService(`select public.mp_webhook_seen(false)`);
+r = await as(A, `select * from public.admin_webhook_status()`);
+check('painel mostra o último aviso recusado', r.ok && r.rows[0].rejected_at !== null && r.rows[0].accepted_at === null, r.error);
+r = await as(C, `select * from public.admin_webhook_status()`);
+check('cliente não vê a situação dos avisos', !r.ok, r.error);
+await as(A, `select public.admin_save_webhook_secret('')`);
+r = await asService(`select public.mp_webhook_secret() s`);
+check('admin remove a assinatura', r.ok && r.rows[0].s === null, r.error);
+
+r = await asAnon(`select public.points_summary('${C}')`);
+check('visitante não lê os pontos de ninguém', !r.ok, r.error);
+r = await as(C2, `select public.points_summary('${C}')`);
+check('cliente não lê os pontos de outra pessoa', !r.ok, r.error);
+r = await as(C, `select public.points_summary() p`);
+check('cliente vê os próprios pontos', r.ok && typeof r.rows[0].p.balance === 'number', r.error);
+
+const definerViews = (await db.query(`select count(*)::int n from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
+  and coalesce(c.reloptions::text, '') not like '%security_invoker=true%'`)).rows[0].n;
+check('nenhuma view pública ignora as regras de acesso', definerViews === 0, `${definerViews}`);
+const noRls = (await db.query(`select string_agg(relname, ', ') t from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`)).rows[0].t;
+check('toda tabela pública tem RLS', noRls === null, noRls ?? 'ok');
+r = await asAnon(`select * from public.professional_busy_slots where professional_id = '${ANA}'`);
+check('visitante vê horários ocupados, sem dizer de quem', r.ok && r.rows.length > 0 && Object.keys(r.rows[0]).sort().join() === 'duration_min,professional_id,starts_at', r.ok ? `${r.rows.length} horário(s)` : r.error);
+r = await asAnon(`select count(*)::int n from public.bookings`);
+check('visitante não lê os agendamentos', !r.ok || r.rows[0].n === 0, r.error);
+await db.exec(`${su} insert into public.time_off (professional_id, day) values ('${ANA}', current_date + 20) on conflict do nothing;`);
+r = await asAnon(`select count(*)::int n from public.professional_days_off where professional_id = '${ANA}'`);
+check('visitante vê as folgas de profissional ativo', r.ok && r.rows[0].n > 0, r.error);
+await db.exec(`${su} update public.professionals set active = false where id = '${ANA}';`);
+r = await asAnon(`select (select count(*) from public.professional_busy_slots where professional_id = '${ANA}')::int a, (select count(*) from public.professional_days_off where professional_id = '${ANA}')::int b`);
+check('agenda de profissional fora do app não aparece', r.ok && r.rows[0].a === 0 && r.rows[0].b === 0, r.error);
+await db.exec(`${su} update public.professionals set active = true where id = '${ANA}';`);
+
+await db.exec(`${su} insert into public.course_classes (course_id, title, starts_at, ends_at) values ('${course.id}', 'Aula teste', now() + interval '1 day', now() + interval '26 hours');`);
+const student = (await db.query(`select user_id from public.enrollments where course_id = '${course.id}' and status in ('inscrito', 'concluído') limit 1`)).rows[0]?.user_id;
+r = await as(student, `select * from public.my_course_classes`);
+check('aluno vê as próprias aulas, sem o código da chamada', !!student && r.ok && r.rows.length > 0 && !('check_in_code' in r.rows[0]), r.error ?? (student ? '' : 'sem aluno'));
+r = await as(A, `select count(*)::int n from public.my_course_classes`);
+check('quem não é aluno não vê aulas', r.ok && r.rows[0].n === 0, r.error);
+r = await asAnon(`select * from public.my_course_classes`);
+check('visitante não vê aulas', !r.ok || r.rows.length === 0, r.error);
+r = await asAnon(`select taken from public.course_enrollment_counts where course_id = '${course.id}'`);
+check('visitante vê quantas vagas foram ocupadas', r.ok && r.rows.length === 1 && r.rows[0].taken >= 1, JSON.stringify(r.rows ?? r.error));
 
 const failed = results.filter((x) => !x.pass).length;
 console.log(`\n${results.length - failed}/${results.length} verificações passaram`);

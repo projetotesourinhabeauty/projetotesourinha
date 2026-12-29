@@ -16,6 +16,8 @@ export interface PaymentSettings {
   tokenLive: boolean | null
   tokenSetAt: string | null
   clientSecretSetAt: string | null
+  /** Assinatura secreta dos avisos do Mercado Pago (0025). */
+  webhookSecretSetAt: string | null
   depositMin: number
   depositMax: number
   freeCancelHours: number
@@ -86,10 +88,38 @@ const fail = (e: { message: string } | null) => {
   if (e) throw new Error(e.message)
 }
 
-/** Endereço que o admin cadastra no aplicativo da Tesourinha no Mercado Pago. */
-export const redirectUrl = () => {
+const functionUrl = (name: string) => {
   const base = (import.meta.env.VITE_SUPABASE_URL ?? import.meta.env.EXPO_PUBLIC_SUPABASE_URL ?? '') as string
-  return base ? `${base.trim().replace(/\/+$/, '')}/functions/v1/mp-conectar` : '(disponível com o painel conectado ao Supabase)'
+  return base ? `${base.trim().replace(/\/+$/, '')}/functions/v1/${name}` : '(disponível com o painel conectado ao Supabase)'
+}
+
+/** Endereços que o admin cadastra no aplicativo da Tesourinha no Mercado Pago. */
+export const redirectUrl = () => functionUrl('mp-conectar')
+export const webhookUrl = () => functionUrl('mp-webhook')
+
+export interface WebhookStatus {
+  acceptedAt: string | null
+  rejectedAt: string | null
+}
+
+/** Último aviso do Mercado Pago aceito e último recusado pela assinatura. */
+export async function getWebhookStatus(): Promise<WebhookStatus> {
+  if (!supabase) return { acceptedAt: null, rejectedAt: null }
+  const { data, error } = await sb().rpc('admin_webhook_status')
+  fail(error)
+  const r = ((data ?? []) as Row[])[0]
+  return { acceptedAt: r?.accepted_at ?? null, rejectedAt: r?.rejected_at ?? null }
+}
+
+/** Texto vazio remove a assinatura. */
+export async function saveWebhookSecret(secret: string): Promise<void> {
+  const v = secret.trim()
+  if (v && !/^[A-Za-z0-9_-]{32,128}$/.test(v)) throw new Error('Assinatura secreta inválida: confira se copiou o valor inteiro.')
+  if (!supabase) {
+    memory.settings.webhookSecretSetAt = v ? new Date().toISOString() : null
+    return
+  }
+  fail((await sb().rpc('admin_save_webhook_secret', { p_secret: v })).error)
 }
 
 /* Modo demonstração: guarda só a dica, como o banco faria. */
@@ -101,6 +131,7 @@ const memory: { settings: PaymentSettings; audit: PaymentAudit[] } = {
     tokenLive: null,
     tokenSetAt: null,
     clientSecretSetAt: null,
+    webhookSecretSetAt: null,
     depositMin: 20,
     depositMax: 50,
     freeCancelHours: 24,
@@ -124,6 +155,7 @@ export async function getSettings(): Promise<PaymentSettings> {
     tokenLive: r.mp_token_live ?? null,
     tokenSetAt: r.mp_token_set_at ?? null,
     clientSecretSetAt: r.mp_client_secret_set_at ?? null,
+    webhookSecretSetAt: r.mp_webhook_secret_set_at ?? null,
     depositMin: Number(r.deposit_min_percent ?? 20),
     depositMax: Number(r.deposit_max_percent ?? 50),
     freeCancelHours: Number(r.free_cancel_hours ?? 24),
@@ -214,6 +246,7 @@ const toRow = (s: PaymentSettings): Row => ({
   mp_token_live: s.tokenLive,
   mp_token_set_at: s.tokenSetAt,
   mp_client_secret_set_at: s.clientSecretSetAt,
+  mp_webhook_secret_set_at: s.webhookSecretSetAt,
   deposit_min_percent: s.depositMin,
   deposit_max_percent: s.depositMax,
   free_cancel_hours: s.freeCancelHours,
