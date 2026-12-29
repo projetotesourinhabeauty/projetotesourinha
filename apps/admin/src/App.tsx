@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import BrandLoading from './components/BrandLoading'
 import Layout from './components/Layout'
-import { ToastProvider } from './components/ui'
+import { EditProvider, ToastProvider } from './components/ui'
 import { StoreProvider, useStore } from './data/store'
+import type { AdminModule, ModuleId } from './data/team'
 import Bookings from './pages/Bookings'
 import Commission from './pages/Commission'
 import Courses from './pages/Courses'
 import Dashboard from './pages/Dashboard'
 import Jobs from './pages/Jobs'
 import Login from './pages/Login'
+import NewPassword from './pages/NewPassword'
 import Payments from './pages/Payments'
 import Statements from './pages/Statements'
 import Points from './pages/Points'
@@ -57,27 +59,35 @@ function Routed() {
   )
 }
 
+/** Tela com controle de acesso: sem permissão volta ao início; só com "ver", os botões de mudança somem. */
+function Area({ module, children }: { module: ModuleId | AdminModule; children: ReactNode }) {
+  const { can } = useStore()
+  if (!can(module)) return <Navigate to="/" replace />
+  return <EditProvider value={can(module, true)}>{children}</EditProvider>
+}
+
 function Screens({ onEntering }: { onEntering: (on: boolean) => void }) {
-  const { session, loading } = useStore()
+  const { session, loading, mustChangePassword } = useStore()
   if (loading) return null
   if (!session) return <Login onEntering={onEntering} />
+  if (mustChangePassword) return <NewPassword />
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
-        <Route path="agendamentos" element={<Bookings />} />
-        <Route path="comissoes" element={<Commission />} />
-        <Route path="pagamentos" element={<Payments />} />
-        <Route path="repasses" element={<Statements />} />
-        <Route path="profissionais" element={<Professionals />} />
-        <Route path="servicos" element={<Services />} />
-        <Route path="cursos" element={<Courses />} />
-        <Route path="vagas" element={<Jobs />} />
-        <Route path="usuarios" element={<UsersPage />} />
-        <Route path="pontos" element={<Points />} />
-        <Route path="prive" element={<Prive />} />
-        <Route path="ajustes" element={<Settings />} />
-        <Route path="loja" element={<StorePage />} />
+        <Route path="agendamentos" element={<Area module="agendamentos"><Bookings /></Area>} />
+        <Route path="comissoes" element={<Area module="comissoes"><Commission /></Area>} />
+        <Route path="pagamentos" element={<Area module="pagamentos"><Payments /></Area>} />
+        <Route path="repasses" element={<Area module="repasses"><Statements /></Area>} />
+        <Route path="profissionais" element={<Area module="profissionais"><Professionals /></Area>} />
+        <Route path="servicos" element={<Area module="servicos"><Services /></Area>} />
+        <Route path="cursos" element={<Area module="cursos"><Courses /></Area>} />
+        <Route path="vagas" element={<Area module="vagas"><Jobs /></Area>} />
+        <Route path="usuarios" element={<Area module="usuarios"><UsersPage /></Area>} />
+        <Route path="pontos" element={<Area module="pontos"><Points /></Area>} />
+        <Route path="prive" element={<Area module="prive"><Prive /></Area>} />
+        <Route path="ajustes" element={<Area module="ajustes"><Settings /></Area>} />
+        <Route path="loja" element={<Area module="loja"><StorePage /></Area>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

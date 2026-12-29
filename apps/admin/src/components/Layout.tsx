@@ -4,11 +4,12 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { countPrivePending } from '../data/prive'
 import { today, useStore } from '../data/store'
+import { LEVELS, type AdminModule, type ModuleId } from '../data/team'
 import logo from '../shared/logo-horizontal.webp'
 import { Brand } from './ui'
 
 export default function Layout() {
-  const { db, session, logout, error } = useStore()
+  const { db, session, access, can, logout, error } = useStore()
   const [open, setOpen] = useState(false)
   const todayCount = db.bookings.filter((b) => b.date === today() && b.status === 'confirmado').length
   const newApps = db.applications.filter((a) => a.status === 'nova').length
@@ -16,11 +17,12 @@ export default function Layout() {
   const [privePending, setPrivePending] = useState(0)
   const { pathname } = useLocation()
   // A cada troca de tela: pedidos novos ao concierge e candidaturas esperando resposta.
+  const seesPrive = can('prive')
   useEffect(() => {
-    void countPrivePending().then(setPrivePending)
-  }, [pathname])
+    if (seesPrive) void countPrivePending().then(setPrivePending)
+  }, [pathname, seesPrive])
 
-  const links = [
+  const all = [
     { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
     { to: '/agendamentos', label: 'Agendamentos', icon: CalendarDays, count: todayCount },
     { to: '/comissoes', label: 'Comissões', icon: BadgePercent },
@@ -40,6 +42,9 @@ export default function Layout() {
     { section: 'Sistema' },
     { to: '/ajustes', label: 'Ajustes', icon: Settings },
   ] as const
+  // Só as telas liberadas para quem entrou; seção sem nenhuma tela some junto.
+  const open_ = all.filter((l) => 'section' in l || l.to === '/' || can(l.to.slice(1) as ModuleId | AdminModule))
+  const links = open_.filter((l, i) => !('section' in l) || (open_[i + 1] && !('section' in open_[i + 1]!)))
 
   return (
     <div className="app">
@@ -72,7 +77,7 @@ export default function Layout() {
             {(session ?? 'A')[0]!.toUpperCase()}
           </div>
           <div className="who">
-            <div>Administrador</div>
+            <div>{LEVELS[access?.level ?? 'admin'].label}</div>
             <div>{session}</div>
           </div>
           <button className="btn icon ghost" style={{ color: 'rgba(255,255,255,0.6)' }} onClick={logout} aria-label="Sair" title="Sair">

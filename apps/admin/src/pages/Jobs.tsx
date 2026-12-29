@@ -1,7 +1,7 @@
 import { Pencil, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
-import { Avatar, Badge, Drawer, Field, PageHeader, Segmented, Switch, useToast, type Tone } from '../components/ui'
+import { Avatar, Badge, CanEdit, Drawer, Field, PageHeader, Segmented, Switch, useCanEdit, useToast, type Tone } from '../components/ui'
 import { fmtDate, useStore, type AdminJob, type ApplicationStatus } from '../data/store'
 import type { Job, JobType } from '@shared/types'
 
@@ -25,6 +25,7 @@ const blank = (): AdminJob => ({
 export default function Jobs() {
   const { db, upsert, patch } = useStore()
   const toast = useToast()
+  const canEdit = useCanEdit()
   const [tab, setTab] = useState<'vagas' | 'candidaturas'>('vagas')
   const [edit, setEdit] = useState<AdminJob | null>(null)
   const [status, setStatus] = useState<ApplicationStatus | 'todas'>('todas')
@@ -42,7 +43,7 @@ export default function Jobs() {
     <>
       <PageHeader title="Vagas e candidaturas" subtitle="Conectando alunos e profissionais a salões parceiros">
         <Segmented value={tab} onChange={setTab} options={[{ value: 'vagas', label: `Vagas (${db.jobs.length})` }, { value: 'candidaturas', label: `Candidaturas (${db.applications.length})` }]} />
-        <button className="btn primary" onClick={() => setEdit(blank())}><Plus size={16} /> Nova vaga</button>
+        <CanEdit><button className="btn primary" onClick={() => setEdit(blank())}><Plus size={16} /> Nova vaga</button></CanEdit>
       </PageHeader>
 
       {tab === 'vagas' ? (
@@ -76,7 +77,7 @@ export default function Jobs() {
                       </button>
                     </td>
                     <td><Switch on={j.open} label="Aberta" onChange={(v) => { patch('jobs', j.id, { open: v }); toast(v ? 'Vaga reaberta' : 'Vaga encerrada') }} /></td>
-                    <td className="right"><button className="btn sm" onClick={() => setEdit({ ...j })}><Pencil size={13} /> Editar</button></td>
+                    <td className="right"><CanEdit><button className="btn sm" onClick={() => setEdit({ ...j })}><Pencil size={13} /> Editar</button></CanEdit></td>
                   </tr>
                 ))}
               </tbody>
@@ -128,7 +129,7 @@ export default function Jobs() {
                     <td className="muted">{fmtDate(a.createdAt)}</td>
                     <td><Badge tone={APP_TONE[a.status]}>{a.status}</Badge></td>
                     <td className="right">
-                      <select className="inline" value={a.status} onChange={(e) => { patch('applications', a.id, { status: e.target.value as ApplicationStatus }); toast('Candidatura atualizada') }}>
+                      <select className="inline" value={a.status} disabled={!canEdit} onChange={(e) => { patch('applications', a.id, { status: e.target.value as ApplicationStatus }); toast('Candidatura atualizada') }}>
                         <option value="nova">Nova</option>
                         <option value="em análise">Em análise</option>
                         <option value="aprovada">Aprovada</option>

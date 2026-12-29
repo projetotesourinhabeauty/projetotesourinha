@@ -1,20 +1,26 @@
-import { Download } from 'lucide-react'
+import { Download, ShieldCheck, UserPlus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
+import { AccessDrawer } from '../components/AccessDrawer'
 import { Avatar, Badge, PageHeader, SearchInput, Segmented, type Tone } from '../components/ui'
 import { fmtDate, useStore, type AdminUser } from '../data/store'
+import { LEVELS, levelOf, MODULES } from '../data/team'
 
 const ROLE_TONE: Record<AdminUser['role'], Tone> = { cliente: 'blue', aluno: 'orange', profissional: 'green', admin: 'gray' }
 
 export default function UsersPage() {
-  const { db } = useStore()
+  const { db, uid, can } = useStore()
+  const isAdmin = can('equipe')
+  const showBookings = can('agendamentos') || can('repasses')
+  // undefined: fechada; null: acesso novo
+  const [access, setAccess] = useState<AdminUser | null | undefined>()
   const [q, setQ] = useState('')
-  const [role, setRole] = useState<AdminUser['role'] | 'todos'>('todos')
+  const [role, setRole] = useState<AdminUser['role'] | 'todos' | 'equipe'>('todos')
 
   const rows = useMemo(() => {
     const query = q.trim().toLowerCase()
     return db.users
-      .filter((u) => role === 'todos' || u.role === role)
+      .filter((u) => role === 'todos' || (role === 'equipe' ? levelOf(u) : u.role === role))
       .filter((u) => !query || `${u.name} ${u.email} ${u.city}`.toLowerCase().includes(query))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }, [db, q, role])
@@ -34,11 +40,12 @@ export default function UsersPage() {
     <>
       <PageHeader title="Usuários" subtitle={`${db.users.length} pessoas cadastradas no app`}>
         <button className="btn" onClick={exportCsv}><Download size={15} /> Exportar CSV</button>
+        {isAdmin && <button className="btn primary" onClick={() => setAccess(null)}><UserPlus size={16} /> Novo acesso ao painel</button>}
       </PageHeader>
       <div className="card">
         <div className="toolbar">
           <SearchInput value={q} onChange={setQ} placeholder="Buscar nome, e-mail ou bairro" />
-          <Segmented<AdminUser['role'] | 'todos'>
+          <Segmented<AdminUser['role'] | 'todos' | 'equipe'>
             value={role}
             onChange={setRole}
             options={[
@@ -46,6 +53,7 @@ export default function UsersPage() {
               { value: 'cliente', label: 'Clientes' },
               { value: 'aluno', label: 'Alunos' },
               { value: 'profissional', label: 'Profissionais' },
+              ...(isAdmin ? [{ value: 'equipe' as const, label: 'Equipe do painel' }] : []),
             ]}
           />
         </div>
@@ -57,8 +65,9 @@ export default function UsersPage() {
                 <th>Contato</th>
                 <th>Bairro</th>
                 <th>Perfil</th>
-                <th>Agendamentos</th>
+                {showBookings && <th>Agendamentos</th>}
                 <th>Cadastro</th>
+                {isAdmin && <th className="right">Painel</th>}
               </tr>
             </thead>
             <tbody>
@@ -75,9 +84,26 @@ export default function UsersPage() {
                     <div className="muted" style={{ fontSize: 12.5 }}>{u.phone}</div>
                   </td>
                   <td className="muted">{u.city}</td>
-                  <td><Badge tone={ROLE_TONE[u.role]}>{u.role}</Badge></td>
-                  <td>{db.bookings.filter((b) => b.userId === u.id).length}</td>
+                  <td>
+                    <Badge tone={ROLE_TONE[u.role]}>{u.role === 'admin' ? 'administrador' : u.role}</Badge>
+                    {u.team && (
+                      <div style={{ marginTop: 4 }}>
+                        <Badge tone="gray" plain>{LEVELS[u.team.level].label}</Badge>
+                        {u.team.level === 'operador' && <div className="muted" style={{ fontSize: 12.5 }}>{MODULES.filter((m) => u.team!.modules[m.id]).map((m) => m.label).join(', ')}</div>}
+                      </div>
+                    )}
+                  </td>
+                  {showBookings && <td>{db.bookings.filter((b) => b.userId === u.id).length}</td>}
                   <td className="muted">{fmtDate(u.createdAt)}</td>
+                  {isAdmin && (
+                    <td className="right">
+                      {u.id === uid ? (
+                        <span className="muted">Você</span>
+                      ) : (
+                        !u.id.startsWith('encaixe:') && <button className="btn sm" onClick={() => setAccess(u)}><ShieldCheck size={13} /> {levelOf(u) ? 'Mudar acesso' : 'Dar acesso'}</button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -85,6 +111,7 @@ export default function UsersPage() {
           {rows.length === 0 && <div className="empty">Nenhum usuário encontrado.</div>}
         </div>
       </div>
+      {access !== undefined && <AccessDrawer key={access?.id ?? 'novo'} user={access} onClose={() => setAccess(undefined)} />}
     </>
   )
 }

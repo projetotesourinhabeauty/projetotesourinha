@@ -1,7 +1,7 @@
 import { Pencil, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { Badge, Drawer, Field, ImageUpload, PageHeader, Segmented, Switch, useToast, type Tone } from '../components/ui'
+import { Badge, CanEdit, Drawer, Field, ImageUpload, PageHeader, Segmented, Switch, useCanEdit, useToast, type Tone } from '../components/ui'
 import { getSettings, listOrders, listProducts, saveProduct, saveSettings, setOrderStatus, type AdminOrder, type AdminProduct, type OrderStatus, type StoreSettings } from '../data/shop'
 import { useStore } from '../data/store'
 
@@ -27,6 +27,7 @@ const blank = (): AdminProduct => ({ name: '', description: '', category: 'Cabel
 /** Loja Tesourinha: pedidos, produtos com preço Pro e configuração. */
 export default function StorePage() {
   const { upload } = useStore()
+  const canEdit = useCanEdit()
   const toast = useToast()
   const [tab, setTab] = useState<'pedidos' | 'produtos' | 'config'>('pedidos')
   const [orders, setOrders] = useState<AdminOrder[]>([])
@@ -84,10 +85,10 @@ export default function StorePage() {
           options={[
             { value: 'pedidos', label: `Pedidos (${open})` },
             { value: 'produtos', label: `Produtos (${products.length})` },
-            { value: 'config', label: 'Configurações' },
+            ...(canEdit ? [{ value: 'config' as const, label: 'Configurações' }] : []),
           ]}
         />
-        {tab === 'produtos' && <button className="btn primary" onClick={() => setEdit(blank())}><Plus size={16} /> Novo produto</button>}
+        {canEdit && tab === 'produtos' && <button className="btn primary" onClick={() => setEdit(blank())}><Plus size={16} /> Novo produto</button>}
       </PageHeader>
 
       {error && <div className="alert">{error}</div>}
@@ -167,12 +168,12 @@ export default function StorePage() {
                     <td>{brl(proPriceOf(p))} {p.proPrice == null && <span className="muted" style={{ fontSize: 12 }}>(padrão)</span>}</td>
                     <td>{p.stock === 0 ? <Badge tone="red">Esgotado</Badge> : p.stock}</td>
                     <td><Switch on={p.active} label={`Mostrar ${p.name}`} onChange={(v) => void run(() => saveProduct({ ...p, active: v }), v ? 'Produto visível' : 'Produto oculto')} /></td>
-                    <td className="right"><button className="btn sm" onClick={() => setEdit({ ...p })}><Pencil size={13} /> Editar</button></td>
+                    <td className="right"><CanEdit><button className="btn sm" onClick={() => setEdit({ ...p })}><Pencil size={13} /> Editar</button></CanEdit></td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {products.length === 0 && <div className="empty">Nenhum produto cadastrado. Clique em “Novo produto”.</div>}
+            {products.length === 0 && <div className="empty">Nenhum produto cadastrado.{canEdit && ' Clique em “Novo produto”.'}</div>}
           </div>
         </div>
       )}
@@ -255,7 +256,7 @@ export default function StorePage() {
         open={!!view}
         onClose={() => setView(null)}
         footer={
-          view && !['entregue', 'cancelado'].includes(view.status) ? (
+          canEdit && view && !['entregue', 'cancelado'].includes(view.status) ? (
             <>
               <button className="btn ghost" style={{ color: '#FF3B30' }} disabled={saving} onClick={() => window.confirm(`Cancelar o pedido #${view.number}? O estoque e o cupom voltam.`) && move(view, 'cancelado')}>Cancelar pedido</button>
               {NEXT[view.status] && (

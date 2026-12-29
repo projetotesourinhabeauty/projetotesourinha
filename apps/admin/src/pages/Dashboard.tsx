@@ -4,9 +4,11 @@ import { Link } from 'react-router-dom'
 
 import { Avatar, Badge, PageHeader } from '../components/ui'
 import { fmtDate, money, offsetDay, today, useStore } from '../data/store'
+import { MODULES } from '../data/team'
 
 export default function Dashboard() {
-  const { db } = useStore()
+  const { db, can } = useStore()
+  const agenda = can('agendamentos')
   const t = today()
 
   const stats = useMemo(() => {
@@ -57,16 +59,26 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title={`${hello} 👋`} subtitle={`Resumo de ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}`}>
-        <Link className="btn" to="/agendamentos">Ver agenda</Link>
-        <Link className="btn primary" to="/cursos">Nova turma</Link>
+        {agenda && <Link className="btn" to="/agendamentos">Ver agenda</Link>}
+        {can('cursos', true) && <Link className="btn primary" to="/cursos">Nova turma</Link>}
       </PageHeader>
 
       <div className="grid kpis">
-        <Kpi icon={<CalendarCheck size={18} />} label="Agendamentos hoje" value={String(stats.todayCount)} note={`${stats.week} nos últimos 7 dias`} delta={stats.weekDelta} />
-        <Kpi icon={<Wallet size={18} />} label="Movimentado (7 dias)" value={money(stats.revenue)} note="estimativa pelos preços" delta={stats.revenueDelta} />
-        <Kpi icon={<GraduationCap size={18} />} label="Inscrições em cursos" value={String(stats.enrollments)} note={`${db.courses.filter((c) => c.published).length} cursos publicados`} />
-        <Kpi icon={<Briefcase size={18} />} label="Candidaturas novas" value={String(stats.newApps)} note={`${stats.openJobs} vagas abertas`} />
+        {agenda && <Kpi icon={<CalendarCheck size={18} />} label="Agendamentos hoje" value={String(stats.todayCount)} note={`${stats.week} nos últimos 7 dias`} delta={stats.weekDelta} />}
+        {agenda && <Kpi icon={<Wallet size={18} />} label="Movimentado (7 dias)" value={money(stats.revenue)} note="estimativa pelos preços" delta={stats.revenueDelta} />}
+        {can('cursos') && <Kpi icon={<GraduationCap size={18} />} label="Inscrições em cursos" value={String(stats.enrollments)} note={`${db.courses.filter((c) => c.published).length} cursos publicados`} />}
+        {can('vagas') && <Kpi icon={<Briefcase size={18} />} label="Candidaturas novas" value={String(stats.newApps)} note={`${stats.openJobs} vagas abertas`} />}
       </div>
+
+      {!agenda && (
+        <div className="card card-pad" style={{ marginTop: 18, display: 'grid', gap: 14 }}>
+          <strong>Suas telas</strong>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {MODULES.filter((m) => can(m.id)).map((m) => <Link key={m.id} className="btn" to={`/${m.id}`}>{m.label}</Link>)}
+          </div>
+        </div>
+      )}
+      {agenda && (<>
 
       <div className="grid two" style={{ marginTop: 18 }}>
         <div className="card">
@@ -148,6 +160,7 @@ export default function Dashboard() {
           </table>
         </div>
       </div>
+      </>)}
     </>
   )
 }

@@ -18,7 +18,7 @@ export default function Login({ onEntering }: { onEntering: (on: boolean) => voi
       setError('Informe um e-mail válido e a senha.')
       return
     }
-    // Com Supabase: login real e só entra quem tem papel "admin". Sem Supabase: demonstração.
+    // Com Supabase: login real e só entra quem é da equipe do painel. Sem Supabase: demonstração.
     setError('')
     setBusy(true)
     onEntering(true)
@@ -56,7 +56,7 @@ export default function Login({ onEntering }: { onEntering: (on: boolean) => voi
             {busy ? 'Entrando…' : 'Entrar'} <ArrowRight size={16} />
           </button>
           <p className="muted" style={{ fontSize: 12.5, textAlign: 'center', margin: 0 }}>
-            {remote ? 'Use a mesma conta do app. O acesso é liberado para administradores.' : 'Versão de demonstração: qualquer senha com 4+ caracteres.'}
+            {remote ? 'Use a mesma conta do app. O acesso é liberado por um administrador.' : 'Versão de demonstração: qualquer senha com 4+ caracteres.'}
           </p>
         </form>
       </div>

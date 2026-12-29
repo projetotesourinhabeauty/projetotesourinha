@@ -1,7 +1,7 @@
 import { Award, Gem, Pencil, Plus, Star } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
-import { Avatar, Badge, Drawer, Field, ImageUpload, PageHeader, SearchInput, Switch, useToast } from '../components/ui'
+import { Avatar, Badge, CanEdit, Drawer, Field, ImageUpload, PageHeader, SearchInput, Switch, useToast } from '../components/ui'
 import { UFS } from '../data/commission'
 import { useStore, type AdminProfessional } from '../data/store'
 import { categories } from '@shared/catalog'
@@ -29,7 +29,7 @@ const blank = (): AdminProfessional => ({
 })
 
 export default function Professionals() {
-  const { db, upsert, patch, upload } = useStore()
+  const { db, upsert, patch, upload, can } = useStore()
   const toast = useToast()
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<AdminProfessional | null>(null)
@@ -52,7 +52,7 @@ export default function Professionals() {
   return (
     <>
       <PageHeader title="Profissionais" subtitle={`${db.professionals.filter((p) => p.active).length} ativos · ${db.professionals.filter((p) => p.tesourinhaAlumni).length} formados pela Tesourinha`}>
-        <button className="btn primary" onClick={() => setEdit(blank())}><Plus size={16} /> Novo profissional</button>
+        <CanEdit><button className="btn primary" onClick={() => setEdit(blank())}><Plus size={16} /> Novo profissional</button></CanEdit>
       </PageHeader>
       <div className="card">
         <div className="toolbar">
@@ -93,12 +93,12 @@ export default function Professionals() {
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <Star size={13} fill="#FFB800" color="#FFB800" style={{ verticalAlign: -2 }} /> <strong>{p.rating.toFixed(1)}</strong> <span className="muted">({p.reviewsCount})</span>
                   </td>
-                  <td>{count(p.id)}</td>
+                  <td>{can('agendamentos') || can('repasses') ? count(p.id) : '—'}</td>
                   <td>
                     <Switch on={p.active} label="Ativo" onChange={(v) => { patch('professionals', p.id, { active: v }); toast(v ? 'Profissional ativado' : 'Profissional ocultado do app') }} />
                   </td>
                   <td className="right">
-                    <button className="btn sm" onClick={() => setEdit({ ...p })}><Pencil size={13} /> Editar</button>
+                    <CanEdit><button className="btn sm" onClick={() => setEdit({ ...p })}><Pencil size={13} /> Editar</button></CanEdit>
                   </td>
                 </tr>
               ))}
